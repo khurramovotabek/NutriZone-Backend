@@ -17,6 +17,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 SKU = "NZ-SHAKER"
+VOLUME_ML = 600
 PHOTO = Path(__file__).resolve().parents[2] / "assets" / "nutrizone-shaker.jpg"
 NAMES = {"uz": "NutriZone sheykeri", "ru": "Шейкер NutriZone", "en": "NutriZone Shaker"}
 SLUGS = {"uz": "nutrizone-sheykeri", "ru": "sheyker-nutrizone", "en": "nutrizone-shaker"}  # Cyrillic would slugify to "nutrizone"
@@ -63,6 +64,8 @@ class Command(BaseCommand):
                                                           description=DESCRIPTIONS[loc])
                 variant = orm.ProductVariant.objects.create(product=product, sku=SKU, status="active", is_default=True)
             product = variant.product
+            shaker_package = orm.ProductVariant.objects.filter(product__category=category).exclude(pk=variant.pk).exclude(package=None).values_list("package_id", flat=True).first()
+            orm.ProductVariant.objects.filter(pk=variant.pk).update(weight_value=VOLUME_ML, weight_unit="ml", package_id=shaker_package or variant.package_id)
             price_list = _get_or_create_default_price_list()
             pricing_composition.build_set_price().execute(price_list_id=price_list.id, product_variant_id=variant.id, base_amount=price,
                                                           currency=price_list.currency, cost_amount=None, sale_amount=None, compare_at_amount=None)
