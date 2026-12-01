@@ -32,6 +32,10 @@ CHANNEL = {
     "ru": "Спортивное питание и витамины: оригинальный протеин, креатин, гейнеры, BCAA, витамины. Доставка по Ташкенту и Узбекистану.",
     "en": "Sports nutrition and vitamins: genuine protein, creatine, gainers, BCAA, vitamins. Delivery across Tashkent and Uzbekistan.",
 }
+# Google Merchant Center's "unapproved pharmaceuticals and supplements" list (and its "anabolic" keyword check):
+# such items are disapproved, and repeated disapprovals can suspend the whole Merchant account. They stay on the
+# site and in the Yandex feed -- only the Google feed leaves them out.
+GOOGLE_RESTRICTED = re.compile(r"yohimb|йохимб|йохимбин|\bdhea\b|dmaa|dmha|ephedr|эфедр|\bsarms?\b|anabol|анабол", re.I)
 TAG = re.compile(r"<[^>]+>")
 SPACE = re.compile(r"\s+")
 
@@ -131,6 +135,11 @@ def items(locale: str = "uz") -> list[dict]:
     return out
 
 
+def google_restricted(item: dict) -> bool:
+    """True when the item names a substance Google Shopping does not allow (see GOOGLE_RESTRICTED)."""
+    return bool(GOOGLE_RESTRICTED.search(item.get("title") or ""))
+
+
 def _x(v) -> str:
     return escape(str(v), {'"': "&quot;"})
 
@@ -140,6 +149,8 @@ def google_xml(locale: str = "uz") -> str:
              f"<title>{STORE_NAME} — {_x(locale)}</title>", f"<link>{_x(site() + _prefix(locale))}</link>",
              f"<description>{_x(CHANNEL.get(locale, CHANNEL['uz']))}</description>"]
     for it in items(locale):
+        if google_restricted(it):
+            continue
         lines += ["<item>",
                   f"<g:id>{_x(it['id'])}</g:id>", f"<g:item_group_id>{_x(it['group'])}</g:item_group_id>",
                   f"<g:title>{_x(it['title'])}</g:title>", f"<g:description>{_x(it['description'])}</g:description>",

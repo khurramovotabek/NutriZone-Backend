@@ -34,6 +34,16 @@ def test_google_feed():
     assert "Спортивное питание" in root.find("./channel/description").text
 
 
+def test_google_feed_leaves_out_restricted_substances():
+    rows = [ITEM, {**ITEM, "id": "Y1", "title": "Hi-Tech Yohimbine HCl 3 mg"}, {**ITEM, "id": "D1", "title": "FuelUp DHEA 25 mg"},
+            {**ITEM, "id": "A1", "title": "Nutrex Anabol Hardcore"}, {**ITEM, "id": "R1", "title": "Йохимбе 800 мг"}]
+    with mock.patch.object(feed, "items", return_value=rows):
+        g = ET.fromstring(feed.google_xml("uz").encode())
+        y = ET.fromstring(feed.yandex_yml("ru").encode())
+    assert [i.find(f"{G}id").text for i in g.findall("./channel/item")] == ["ON-WHEY-2LB"]
+    assert len(y.findall("./shop/offers/offer")) == 5  # Yandex feed and the site keep them
+
+
 def test_yandex_feed():
     with mock.patch.object(feed, "items", return_value=[ITEM]):
         root = ET.fromstring(feed.yandex_yml("ru").encode())
