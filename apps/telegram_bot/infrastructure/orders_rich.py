@@ -10,6 +10,8 @@ The same documents go to the staff Orders channel and to the owner of the branch
 """
 from __future__ import annotations
 
+import re
+
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -106,6 +108,17 @@ def _photos(doc: R.RichDoc, urls: list) -> str:
         return ""
 
 
+def _norm(text: str) -> str:
+    return re.sub(r"[ʻ'`’‘\s]", "", (text or "").lower())
+
+
+def size_suffix(name: str, size: str | None) -> str:
+    """" · 250 g · Shokolad" without the parts the product name already says (the card read "…, 250 g · 250 g")."""
+    plain = _norm(name)
+    parts = [x.strip() for x in (size or "").split("·") if x.strip() and _norm(x) not in plain]
+    return f" · {' · '.join(parts)}" if parts else ""
+
+
 def _info_table(rows: list[tuple[str, str]]) -> str:
     return R.table([], [[R.e(k), v] for k, v in rows if v], align=["left", "left"])
 
@@ -140,7 +153,7 @@ def sale_doc(sale_id, audience: str = "channel") -> tuple[R.RichDoc, list] | tup
     for k, ln in enumerate(lines, 1):
         info = infos.get(ln["product_variant_id"])
         name = info.name if info else pnames.get(ln["product_id"], "Mahsulot")
-        size = f" · {info.size}" if info and info.size else ""
+        size = size_suffix(name, info.size) if info else ""
         sku = f" · <code>{R.e(info.sku)}</code>" if info and info.sku else ""
         qty = ln["quantity"] - ln["refunded_quantity"]
         qty_txt = f"{qty}" + (f" <s>{ln['quantity']}</s>" if ln["refunded_quantity"] else "")
@@ -248,7 +261,7 @@ def order_doc(order_id, banner: str | None = None, audience: str = "channel") ->
     for k, ln in enumerate(lines, 1):
         info = infos.get(ln.product_variant_id)
         name = info.name if info else "Mahsulot"
-        size = f" · {info.size}" if info and info.size else ""
+        size = size_suffix(name, info.size) if info else ""
         sku = f" · <code>{R.e(info.sku)}</code>" if info and info.sku else ""
         if ln.id in gifts:  # the free shaker (gift_offer.py): staff must pack it too
             basket.append([str(k), f"🎁 {R.b('SOVG‘A')} · {R.b(name)}{R.e(size)}{sku} · <i>{ln.quantity} dona</i>", R.b("0 · sovg‘a"),
@@ -299,7 +312,7 @@ def order_doc(order_id, banner: str | None = None, audience: str = "channel") ->
     doc.add(
         R.figure("head"),
         R.h(2, f"{'🏪' if pickup else '🛒'} {R.e(order.order_number.value)}"),
-        R.p(f"{head} · {R.time_tag(placed)} · {units} dona"),
+        R.p(f"{head} · {R.e(placed.strftime('%d.%m.%Y, %H:%M'))} · {units} dona · {R.b(som(cash + coins))}"),
         _info_table(info),
     )
     if order.customer_comment:
