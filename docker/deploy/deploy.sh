@@ -137,7 +137,7 @@ deploy_frontend() {
     pm2 reload ecosystem.config.cjs --update-env
     # reload keeps the old worker count; bring it to the ecosystem's `instances` (3 -> 2 on 2026-11-25 to save RAM)
     want=$(node -e 'console.log(require("./ecosystem.config.cjs").apps[0].instances)')
-    pm2 scale frontend "$want" >/dev/null
+    pm2 scale frontend "$want" >/dev/null 2>&1 || true  # "Nothing to do" (already at that count) exits 1
     wait_http http://127.0.0.1:3000/ frontend
   else
     # First switch from the old single process: a standby on :3001 (backup server of host nginx's nz_storefront
