@@ -154,6 +154,8 @@ deploy_frontend() {
   pm2 save >/dev/null  # the cluster comes back after a server reboot
   curl -fsS -o /dev/null -w "frontend %{http_code}\n" http://127.0.0.1:3000/
   rm -rf "$BUILD" "$ROOT/frontend/node_modules.old"
+  # render every sitemap page once in the background, so crawlers and shoppers never hit a cold page
+  nohup nice -n 10 bash "$ROOT/backend/docker/deploy/warm-cache.sh" > /root/warm-cache.log 2>&1 < /dev/null &
 }
 
 case "$TARGET" in
