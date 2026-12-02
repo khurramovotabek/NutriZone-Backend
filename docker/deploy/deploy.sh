@@ -154,6 +154,9 @@ deploy_frontend() {
   pm2 save >/dev/null  # the cluster comes back after a server reboot
   curl -fsS -o /dev/null -w "frontend %{http_code}\n" http://127.0.0.1:3000/
   rm -rf "$BUILD" "$ROOT/frontend/node_modules.old"
+  # The page cache keeps HTML for days (host-nginx-tune.sh): the stored pages name the old build's JS chunks -> empty it.
+  # nginx treats a missing cache file as a miss; the warm-up below fills it again.
+  find /var/cache/nginx/nz_pages -type f -delete 2>/dev/null || true
   # render every sitemap page once in the background, so crawlers and shoppers never hit a cold page
   nohup nice -n 10 bash "$ROOT/backend/docker/deploy/warm-cache.sh" > /root/warm-cache.log 2>&1 < /dev/null &
 }

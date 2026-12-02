@@ -152,7 +152,16 @@ fi
 mkdir -p /var/cache/nginx/nz_pages
 chown www-data:www-data /var/cache/nginx/nz_pages 2>/dev/null || true
 cat > /etc/nginx/conf.d/nz-page-cache.conf <<'CONF'
-proxy_cache_path /var/cache/nginx/nz_pages levels=1:2 keys_zone=nz_pages:20m max_size=1g inactive=10m use_temp_path=off;
+# inactive=3d (was 10m): a page nobody opened for 10 minutes was dropped, so Googlebot/Bingbot -- who rarely open the
+# same page twice in 10 min -- met a cold 2-5 s render almost every time. An entry is still refreshed in the
+# background 20 s after it was stored (host-page-cache.conf), warm-cache.sh re-renders every sitemap page every 6 h
+# and deploy.sh empties the cache after each frontend deploy (old HTML names JS chunks the new build no longer has).
+proxy_cache_path /var/cache/nginx/nz_pages levels=1:2 keys_zone=nz_pages:20m max_size=4g inactive=3d use_temp_path=off;
+# warm-cache.sh (on this server, via 127.0.0.1) asks for a fresh render that replaces the stored copy.
+map "$remote_addr:$http_x_nz_warm" $nz_page_warm {
+    default 0;
+    "127.0.0.1:1" 1;
+}
 # Any cookie the server reads to personalise a page -> straight to Next.js, never stored.
 map $http_cookie $nz_page_cookie_skip {
     default 0;
@@ -194,3 +203,13 @@ else
   if nginx -t 2>/dev/null; then systemctl reload nginx; else nginx -t; exit 1; fi
   echo "page micro-cache already included (snippet refreshed)"
 fi
+
+# Every 6 h: re-render each sitemap page into the page cache (one at a time, low priority; flock skips a run while the
+# previous one -- or the one deploy.sh started -- is still going).
+cat > /etc/cron.d/nz-warm-cache <<CRON
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+15 */6 * * * root nice -n 10 bash $(dirname "$(readlink -f "$0")")/warm-cache.sh > /root/warm-cache.log 2>&1
+CRON
+chmod 644 /etc/cron.d/nz-warm-cache
+echo "page cache re-warm every 6 h (/etc/cron.d/nz-warm-cache)"
