@@ -129,3 +129,30 @@ def test_connection_check_reports_a_rejected_key(admin_client):
     with patch("apps.receipts.infrastructure.fiscal.requests.get", return_value=MagicMock(status_code=405)):
         assert fiscal.check_connection()[0] is True
     assert ReceiptSettings.get().fiscal_check_result.startswith("✓")
+
+
+def test_online_receipt_shows_branch_gift_seller_and_a_check_code(client):
+    from apps.ordering.infrastructure.models import OrderLineItemModel
+    from apps.platform.infrastructure.models import SiteSettings
+    from apps.receipts.tests.test_payme_fiscal import _order
+    from apps.stores.infrastructure.models import Store
+
+    site = SiteSettings.objects.first() or SiteSettings.objects.create()
+    site.support_phone, site.address = "+998942755638", "Toshkent, Parvona 23"
+    site.save()
+    whey, shaker = _variant(), _variant()
+    o = _order([(whey, 1, "500000", "0"), (shaker, 1, "0", "0")], status="delivered")
+    OrderLineItemModel.objects.filter(order=o, product_variant_id=shaker.id).update(is_gift=True)
+    store = Store.objects.first()
+    if store is not None:
+        type(o).objects.filter(pk=o.pk).update(fulfilment_method="pickup", fulfilment_store_id=store.id)
+    r = builders.from_order(o)
+    data = client.get(f"/api/v1/receipts/{r.token}").json()["data"]
+    assert data["seller"]["phone"] == "+998942755638" and data["seller"]["address"] == "Toshkent, Parvona 23" and data["seller"]["website"]
+    assert {i["sku"]: i.get("gift") for i in data["items"]} == {whey.sku: False, shaker.sku: True}
+    assert data["order"]["number"] == o.order_number and data["source"] == "online"
+    code = data["verify_code"]
+    assert len(code) == 9 and code[4] == "-" and code == builders.verify_code(r)
+    tampered = Receipt(number=r.number, total=r.total + 1, issued_at=r.issued_at)
+    assert builders.verify_code(tampered) != code  # a changed total gives another code
+    assert float(r.total) == 500000  # amounts stay as frozen at issue time

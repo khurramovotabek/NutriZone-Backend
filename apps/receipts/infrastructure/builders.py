@@ -189,11 +189,78 @@ def manual(*, lines: list[dict], customer_name: str = "", customer_phone: str = 
                   payment_method=payment_method, issued_at=timezone.now(), created_by=staff)
 
 
+def verify_code(receipt: Receipt) -> str:
+    """A short code printed on the receipt and derived from its number, total and time with the server's secret:
+    staff (or the customer, on the page) can tell an altered copy or screenshot from the record -- a forged
+    number/total gives a different code. Not a tax-office fiscal sign; that block appears only once a real
+    fiscal provider registers the receipt."""
+    import hashlib
+    import hmac
+
+    from django.conf import settings
+
+    msg = f"{receipt.number}|{Decimal(receipt.total).quantize(TWO)}|{receipt.issued_at:%Y%m%d%H%M}".encode()
+    digest = hmac.new(settings.SECRET_KEY.encode(), msg, hashlib.sha256).hexdigest().upper()
+    return f"{digest[:4]}-{digest[4:8]}"
+
+
+def _site() -> dict:
+    from apps.platform.infrastructure.models import SiteSettings
+
+    s = SiteSettings.objects.first()
+    if s is None:
+        return {}
+    return {"name": s.site_name, "phone": s.support_phone, "email": s.support_email, "address": s.address,
+            "hours": s.working_hours, "telegram": s.telegram_username}
+
+
+def enrich(data: dict, receipt: Receipt) -> dict:
+    """Display details added when the receipt is shown -- never the amounts, which stay as frozen at issue time:
+    seller contacts (site settings when the snapshot has none), the branch and delivery way of an online order,
+    the free gift lines, coins the order earned, and the check code."""
+    from django.conf import settings
+
+    site = _site()
+    seller = dict(data.get("seller") or {})
+    seller["name"] = seller.get("name") or site.get("name") or "NutriZone"
+    seller["address"] = seller.get("address") or site.get("address") or None
+    seller["phone"] = seller.get("phone") or site.get("phone") or None
+    seller["website"] = (getattr(settings, "FRONTEND_URL", "") or "https://nutrizone.uz").replace("https://", "").replace("http://", "").rstrip("/")
+    seller["telegram"] = site.get("telegram") or None
+    seller["hours"] = site.get("hours") or None
+    data["seller"] = seller
+    data["verify_code"] = verify_code(receipt)
+    data["source"] = receipt.source
+    if receipt.order_id:
+        from apps.loyalty.infrastructure.models import WalletTransaction
+        from apps.ordering.infrastructure.models import OrderLineItemModel, OrderModel
+        from apps.products.infrastructure.gift_offer import gift_line_ids
+        from apps.stores.infrastructure.models import Store
+
+        order = OrderModel.objects.filter(pk=receipt.order_id).values("fulfilment_method", "fulfilment_store_id", "shipping_city", "delivery_carrier", "placed_at").first()
+        if order:
+            store = Store.objects.filter(pk=order["fulfilment_store_id"]).values_list("name", flat=True).first() if order["fulfilment_store_id"] else None
+            data["order"] = {"number": receipt.order_number, "method": order["fulfilment_method"] or "delivery", "branch": store,
+                             "city": order["shipping_city"] if order["fulfilment_method"] != "pickup" else None,
+                             "carrier": order["delivery_carrier"] or None, "placed_at": order["placed_at"].isoformat() if order["placed_at"] else None}
+            gifts = gift_line_ids([receipt.order_id])
+            lines = list(OrderLineItemModel.objects.filter(order_id=receipt.order_id, status="active").order_by("id").values_list("id", flat=True))
+            items = [dict(it) for it in data.get("items") or []]
+            if len(lines) == len(items):  # same lines in the same order as the snapshot
+                for it, line_id in zip(items, lines):
+                    it["gift"] = line_id in gifts
+            data["items"] = items
+            if not data.get("coins_earned"):
+                earned = sum(WalletTransaction.objects.filter(order_id=receipt.order_id, kind="earn").values_list("amount", flat=True))
+                data["coins_earned"] = int(earned or 0)
+    return data
+
+
 def public_view(receipt: Receipt) -> dict:
     """The snapshot as the customer may see it (first name, masked phone) + fiscal block."""
     from apps.pos.infrastructure.receipts import first_name, mask_phone
 
-    data = dict(receipt.data)
+    data = enrich(dict(receipt.data), receipt)
     if data.get("customer"):
         data["customer"] = {"name": first_name(data["customer"].get("name")), "phone": mask_phone(data["customer"].get("phone"))}
     data["fiscal"] = {"number": receipt.fiscal_number, "sign": receipt.fiscal_sign, "terminal_id": receipt.fiscal_terminal_id, "url": receipt.fiscal_url,

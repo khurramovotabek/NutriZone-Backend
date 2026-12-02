@@ -30,7 +30,12 @@ class PublicReceiptView(APIView):
         data = receipts.receipt(sale, locale=locale, public=True)
         if registered is not None:  # live POS data + the registry's fiscal block / seller requisites
             extra = public_view(registered)
-            data.update(fiscal=extra.get("fiscal"), requisites=extra.get("requisites"), vat=extra.get("vat"), footer=extra.get("footer"))
+            data.update(fiscal=extra.get("fiscal"), requisites=extra.get("requisites"), vat=extra.get("vat"), footer=extra.get("footer"),
+                        verify_code=extra.get("verify_code"), source="pos")
+            seller = dict(data.get("seller") or {})
+            for key in ("website", "telegram", "hours"):
+                seller.setdefault(key, (extra.get("seller") or {}).get(key))
+            data["seller"] = seller
         return success_response(data=data)
 
 

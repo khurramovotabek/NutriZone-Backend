@@ -106,7 +106,16 @@ def _order_payload(order, gifts: set | None = None) -> dict:
         "customer_comment": order.customer_comment.text if order.customer_comment else None, "placed_at": order.placed_at.isoformat() if order.placed_at else None,
         **_fulfilment_payload(order.id),
         "totals": _totals_payload(order),
+        "receipt": _receipt_payload(order.id),
     }
+
+
+def _receipt_payload(order_id) -> dict | None:
+    """The e-receipt of a delivered order (receipts/builders.from_order) -- the order page links to /r/<token>."""
+    from apps.receipts.infrastructure.models import Receipt
+
+    row = Receipt.objects.filter(order_id=order_id).exclude(status="cancelled").values("number", "token", "issued_at").first()
+    return {"number": row["number"], "token": row["token"], "issued_at": row["issued_at"].isoformat()} if row else None
 
 
 def _totals_payload(order) -> dict:
