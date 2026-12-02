@@ -163,6 +163,13 @@ KINDS: dict[str, Kind] = {
         ("{product} sizga yoqdimi?", "{product}{more} haqida fikringizni yozing — bir necha so'z va yulduzcha boshqa xaridorlarga to'g'ri tanlov qilishga yordam beradi.{reward}"),
         ("Как вам {product}?", "Поделитесь впечатлением о {product}{more} — пара слов и звёзды помогут другим покупателям сделать правильный выбор.{reward}"),
         ("How was your {product}?", "Tell us what you think of {product}{more} — a few words and stars help other shoppers choose well.{reward}")),
+    "place_review": K("map-pin", "primary", "low",
+        ("{order} yetib keldi — hammasi joyidami?", "Xaridingiz uchun rahmat! Xizmatimiz yoqqan bo'lsa, Google yoki Yandex xaritasida NutriZone haqida bir-ikki so'z yozib qoldiring — "
+         "bu boshqa xaridorlarga ishonchli do'konni topishga yordam beradi. Biror narsa yoqmagan bo'lsa, shu chatga yozing — darhol hal qilamiz."),
+        ("{order} доставлен — всё в порядке?", "Спасибо за покупку! Если вам понравился наш сервис, оставьте пару слов о NutriZone на Google или Яндекс Картах — "
+         "это помогает другим покупателям найти надёжный магазин. Если что-то не так — напишите в этот чат, сразу решим."),
+        ("{order} has arrived — all good?", "Thanks for your order! If you liked our service, leave a few words about NutriZone on Google or Yandex Maps — "
+         "it helps other shoppers find a store they can trust. If anything went wrong, write to this chat and we'll fix it right away.")),
     "review_reward": K("coins", "success", "high",
         ("+{coins} coin — sharhingiz uchun rahmat!", "{product} haqidagi sharhingiz saytda chiqdi va boshqa xaridorlarga yordam beradi. Hisobingizga {coins} coin tushdi. Balans: {balance} coin."),
         ("+{coins} коинов — спасибо за отзыв!", "Ваш отзыв о {product} опубликован и поможет другим покупателям. На ваш счёт зачислено {coins} коинов. Баланс: {balance} коинов."),
@@ -400,6 +407,12 @@ def telegram_text(row, lang: str) -> str:
 def telegram_keyboard(row, lang: str) -> list:
     from django.conf import settings
 
+    if getattr(row, "kind", "") == "place_review":
+        from apps.reviews.infrastructure.models import ReviewRequestSettings
+
+        cfg = ReviewRequestSettings.load()
+        maps = [("⭐ Google", cfg.google_review_url), ("⭐ Yandex", cfg.yandex_review_url)]
+        return [[{"text": text, "url": url} for text, url in maps if url.startswith("https://")]] if any(u.startswith("https://") for _t, u in maps) else []
     label = {"uz": "🌐 Ochish", "ru": "🌐 Открыть", "en": "🌐 Open"}[lang]
     if row.link.startswith("https://"):  # an absolute link (e.g. another bot, t.me/...) is used as is
         return [[{"text": label, "url": row.link}]]

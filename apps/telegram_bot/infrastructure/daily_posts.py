@@ -239,6 +239,7 @@ def build_post(slot, card: dict, extra: dict, template: str, chan: str, *, key: 
     return TelegramPost.objects.create(
         title=f"Jadval {slot.time:%H:%M}: {card['name'][:90]}", body=body, product=Product.objects.filter(pk=card["id"]).first(),
         to_channel=True, channel=chan, source="daily", dedupe_key=key, created_by="Kanal jadvali", status=TelegramPostStatus.DRAFT,
+        silent=getattr(slot, "silent", False),
     )
 
 
@@ -326,7 +327,7 @@ def build_tip_post(slot, entry, chan: str, *, key: str | None):
             "🤖 Savolingiz bo'lsa — saytdagi AI maslahatchiga yozing, mahsulotni sizga moslab tanlab beradi.")
     return TelegramPost.objects.create(
         title=f"{TIP_TITLE}{entry.title[:150]}", body=body, product=tip_product(entry), to_channel=True, channel=chan, source="daily",
-        dedupe_key=key, created_by="Kanal jadvali", status=TelegramPostStatus.DRAFT,
+        dedupe_key=key, created_by="Kanal jadvali", status=TelegramPostStatus.DRAFT, silent=getattr(slot, "silent", False),
     )
 
 

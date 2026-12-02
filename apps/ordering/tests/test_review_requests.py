@@ -94,8 +94,11 @@ def test_settings_page_opens_and_rejects_a_backwards_window(admin_client):
     assert admin_client.get("/django-admin/reviews/reviewrequestsettings/").status_code == 302
     resp = admin_client.post(url, {"enabled": "on", "ask_after_days": 10, "ask_until_days": 7})
     assert resp.status_code == 200 and ReviewRequestSettings.load().ask_until_days == 14
-    reward = {"reward_enabled": "on", "reward_coins": 1500, "reward_min_rating": 1, "reward_min_chars": 20}
+    reward = {"reward_enabled": "on", "reward_coins": 1500, "reward_min_rating": 1, "reward_min_chars": 20,
+              "place_enabled": "on", "place_after_hours": 24, "place_until_hours": 72, "place_repeat_days": 180,
+              "google_review_url": "https://search.google.com/local/writereview?placeid=X", "yandex_review_url": ""}
     assert admin_client.post(url, {"enabled": "on", "ask_after_days": 3, "ask_until_days": 7, **reward}).status_code == 302
+    assert admin_client.post(url, {"enabled": "on", "ask_after_days": 3, "ask_until_days": 7, **reward, "place_until_hours": 12}).status_code == 200
     cfg = ReviewRequestSettings.load()
     assert (cfg.ask_after_days, cfg.ask_until_days, cfg.reward_coins, cfg.reward_min_rating) == (3, 7, 1500, 1)
     assert "1 500 coin" in admin_client.get(url).content.decode()

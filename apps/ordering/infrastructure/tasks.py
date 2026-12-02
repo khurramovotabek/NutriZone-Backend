@@ -147,3 +147,11 @@ def review_requests() -> int:
                link=f"/products/{slugs[first]}#reviews" if first in slugs else "/orders", dedupe_key=f"review_request:{ask.ref}")
         sent += 1
     return sent
+
+
+@shared_task(queue="default", name="ordering.place_review_requests")
+def place_review_requests() -> int:
+    """Hourly 10-19 Tashkent: "rate us on Google / Yandex" a day after delivery, once per customer (place_reviews.py)."""
+    from apps.ordering.infrastructure.place_reviews import send
+
+    return send()

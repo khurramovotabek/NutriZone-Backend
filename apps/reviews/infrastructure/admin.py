@@ -525,8 +525,15 @@ from django.shortcuts import redirect  # noqa: E402
 class ReviewRequestSettingsForm(forms.ModelForm):
     class Meta:
         model = orm.ReviewRequestSettings
-        fields = ("enabled", "ask_after_days", "ask_until_days", "reward_enabled", "reward_coins", "reward_min_rating", "reward_min_chars")
+        fields = ("enabled", "ask_after_days", "ask_until_days", "reward_enabled", "reward_coins", "reward_min_rating", "reward_min_chars",
+                  "place_enabled", "place_after_hours", "place_until_hours", "place_repeat_days", "google_review_url", "yandex_review_url")
         help_texts = {
+            "place_enabled": "Onlayn buyurtma yetkazilgandan keyin mijozga bitta xabar: «Xizmatimiz yoqqan bo'lsa, Google yoki Yandex xaritasida yozib qoldiring» — "
+                             "⭐ Google va ⭐ Yandex tugmalari bilan (Telegram + saytdagi bildirishnomalar). Har soat 10:00–19:00 oralig'ida tekshiriladi. "
+                             "Coin yoki chegirma VA'DA QILINMAYDI, hamma mijozga birday yuboriladi — Google/Yandex qoidalari shuni talab qiladi.",
+            "place_repeat_days": "Bir mijoz shuncha kun ichida faqat bir marta so'raladi, nechta buyurtma bermasin — bezovta qilmaslik uchun.",
+            "google_review_url": "Odatiy: NUTRIZONE (Qo'yliq) Google kartasining «sharh yozish» oynasi. Bo'sh qoldirsangiz, Google tugmasi chiqmaydi.",
+            "yandex_review_url": "Odatiy: Nutrizone Yandex kartasining sharhlar bo'limi.",
             "reward_enabled": "Har bir yetkazilgan onlayn buyurtma uchun mijozning BITTA sharhiga coin avtomatik tushadi (sharh saytda chiqqanda). "
                               "Sharh buyurtma yetkazilgandan keyin yozilgan bo'lishi kerak; ro'yxatdan o'tmagan (mehmon) mijozlar hisobga olinmaydi.",
             "reward_coins": "1 coin = 1 so'm. Odatiy: 1 000.",
@@ -543,6 +550,9 @@ class ReviewRequestSettingsForm(forms.ModelForm):
         after, until = data.get("ask_after_days"), data.get("ask_until_days")
         if after and until and until <= after:
             self.add_error("ask_until_days", "«Necha kundan keyin» dan katta bo'lsin.")
+        p_after, p_until = data.get("place_after_hours"), data.get("place_until_hours")
+        if p_after and p_until and p_until <= p_after:
+            self.add_error("place_until_hours", "«Necha soat keyin» dan katta bo'lsin.")
         return data
 
 
@@ -552,7 +562,9 @@ class ReviewRequestSettingsAdmin(PremiumFormMixin, admin.ModelAdmin):
 
     form = ReviewRequestSettingsForm
     fieldsets = (("Sharh so'rovi", {"fields": ("enabled", "ask_after_days", "ask_until_days")}),
-                 ("Sharh uchun coin", {"fields": ("reward_enabled", "reward_coins", "reward_min_rating", "reward_min_chars")}))
+                 ("Sharh uchun coin", {"fields": ("reward_enabled", "reward_coins", "reward_min_rating", "reward_min_chars")}),
+                 ("Xaritada baholash (Google / Yandex)", {"fields": ("place_enabled", "place_after_hours", "place_until_hours", "place_repeat_days",
+                                                                     "google_review_url", "yandex_review_url")}))
     hero_icon, hero_tone = "fa-comment-dots", "#eab308"
 
     def changelist_view(self, request, extra_context=None):

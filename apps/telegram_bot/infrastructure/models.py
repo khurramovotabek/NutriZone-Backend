@@ -202,6 +202,7 @@ class TelegramPost(models.Model):
     pin = models.BooleanField("Kanalda qadab qo'yish", default=False)
     source = models.CharField("Manba", max_length=16, default="manual", db_index=True)  # manual / new / sale / restock
     dedupe_key = models.CharField(max_length=120, null=True, blank=True, unique=True)  # auto posts: one per product event
+    bundle = models.JSONField(default=list, blank=True)  # a «Yangi kelganlar» digest: the event dedupe keys it covers
     status = models.CharField("Holat", max_length=12, choices=TelegramPostStatus.choices, default=TelegramPostStatus.DRAFT, db_index=True)
     recipients = models.PositiveIntegerField("Qabul qiluvchilar", default=0)
     sent_count = models.PositiveIntegerField("Yetkazildi", default=0)
@@ -240,6 +241,16 @@ class ChannelAutoPostSettings(models.Model):
                                         help_text="Har kuni jadvaldagi vaqtlarda kanalga bittadan mahsulot posti (daily_posts.py).")
     daily_template = models.TextField("Post shabloni", blank=True, default="")
     repeat_days = models.PositiveSmallIntegerField("Takrorlamaslik (kun)", default=14, help_text="Bir mahsulot kanalda shuncha kun ichida qayta chiqmaydi.")
+    # Keep the channel easy to live with (2026-12-02): a stock sync or a big Kirim can make dozens of products "new" at once;
+    # posted one by one every 15 minutes that read as spam. 0 switches a guard off.
+    events_per_day = models.PositiveSmallIntegerField("Hodisa postlari kuniga ko'pi bilan", default=1,
+        help_text="Yangi mahsulot / chegirma / yana sotuvda postlari. 0 — cheklovsiz.")
+    event_gap_minutes = models.PositiveSmallIntegerField("Postlar orasidagi minimal vaqt (daqiqa)", default=120,
+        help_text="Hodisa posti kanaldagi boshqa postdan (jadval, qo'lda) kamida shuncha keyin va keyingi jadval postidan oldin chiqadi. 0 — yo'q.")
+    digest_min = models.PositiveSmallIntegerField("Jamlanma: navbatda shuncha bo'lsa", default=3,
+        help_text="Navbatda shuncha yoki ko'proq hodisa bo'lsa, ular bitta «🆕 Yangi kelganlar» postiga jamlanadi. 0 — jamlanmasiz.")
+    events_silent = models.BooleanField("Hodisa postlari ovozsiz", default=True,
+        help_text="Obunachilarga bildirishnoma ovozsiz keladi — kanal ko'p post qilsa ham bezovta qilmaydi.")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -332,6 +343,7 @@ class ChannelPostSlot(models.Model):
     kind = models.CharField("Nima post qilinadi", max_length=8, choices=KINDS, default=KIND_TOP)
     heading = models.CharField("Sarlavha", max_length=120, blank=True, default="", help_text="Postning birinchi qatori, masalan «☀️ Kun mahsuloti».")
     is_active = models.BooleanField("Faol", default=True)
+    silent = models.BooleanField("Ovozsiz", default=False, help_text="Obunachilarga bildirishnoma ovozsiz keladi. Odatda kuniga faqat bitta post ovozli bo'ladi.")
 
     class Meta:
         db_table = "telegram_channel_post_slots"

@@ -272,7 +272,7 @@ class ChannelAutoPostSettingsForm(forms.ModelForm):
 class ChannelPostSlotForm(forms.ModelForm):
     class Meta:
         model = ChannelPostSlot
-        fields = ("time", "kind", "heading", "is_active")
+        fields = ("time", "kind", "heading", "silent", "is_active")
         widgets = {"time": forms.TimeInput(attrs={"type": "time", "class": "nzs-time"}, format="%H:%M"),
                    "heading": forms.TextInput(attrs={"class": "nzs-heading", "placeholder": "☀️ Kun mahsuloti"})}
 
@@ -281,7 +281,7 @@ class ChannelPostSlotInline(admin.TabularInline):
     model = ChannelPostSlot
     form = ChannelPostSlotForm
     extra = 0
-    fields = ("time", "kind", "heading", "is_active")
+    fields = ("time", "kind", "heading", "silent", "is_active")
     verbose_name = "Vaqt"
     verbose_name_plural = "Kunlik jadval (Toshkent vaqti) — har vaqtda kanalga bitta mahsulot posti"
 
@@ -299,7 +299,8 @@ class ChannelAutoPostSettingsAdmin(PremiumFormMixin, admin.ModelAdmin):
         ("Post shabloni", {"fields": ("daily_template",)}),
         ("O'zgaruvchilar", {"classes": ("nzi-panel",), "fields": ("variables_panel",)}),
         ("Hodisa avtopostlari (yangi / chegirma / yana sotuvda)", {"fields": ("enabled", "new_products", "discounts", "min_discount", "restock")}),
-        ("Avtopostlar tartibi", {"fields": ("max_per_run", "quiet_from", "quiet_to")}),
+        ("Avtopostlar tartibi — obunachilarni bezovta qilmaslik", {"fields": (
+            "events_per_day", "event_gap_minutes", "digest_min", "events_silent", "max_per_run", "quiet_from", "quiet_to")}),
         ("Navbatdagi avtopostlar", {"classes": ("nzi-panel",), "fields": ("queue_panel",)}),
     )
     hero_icon, hero_tone, hero_noun = "fa-calendar-days", "#0ea5e9", "sozlama"

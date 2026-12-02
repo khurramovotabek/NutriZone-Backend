@@ -76,6 +76,17 @@ def _run(at):
     return result, queue
 
 
+def test_only_the_first_slot_of_the_day_rings():
+    """migration 0018: subscribers get one notification with sound a day; later slots arrive silently."""
+    assert {f"{x.time:%H:%M}": x.silent for x in ChannelPostSlot.objects.all()} == {"10:00": False, "12:30": True, "15:00": True, "20:00": True}
+
+
+def test_silent_slot_makes_a_silent_post(channel_on):
+    ChannelPostSlot.objects.filter(time="15:00").update(silent=True)
+    _run(datetime(2026, 11, 11, 15, 1, tzinfo=TZ))
+    assert TelegramPost.objects.get(source="daily").silent is True
+
+
 def test_slot_posts_once_inside_its_window(channel_on):
     result, queue = _run(datetime(2026, 11, 11, 10, 1, tzinfo=TZ))
     assert result["daily"] == 1 and queue.call_count == 1

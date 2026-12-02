@@ -100,6 +100,16 @@ class ReviewRequestSettings(models.Model):
     reward_coins = models.PositiveIntegerField(_("Coin miqdori"), default=1000, validators=[MaxValueValidator(100000)])
     reward_min_rating = models.PositiveSmallIntegerField(_("Eng kam yulduz"), default=1, validators=[MinValueValidator(1), MaxValueValidator(5)])
     reward_min_chars = models.PositiveSmallIntegerField(_("Matn kamida (belgi)"), default=30, validators=[MaxValueValidator(500)])
+    # "Rate the shop on the map" (ordering/place_reviews.py): a day after an online order arrives, one Telegram/inbox message
+    # with Google + Yandex buttons. Never rewarded and never sent only to happy customers -- both are against Google/Yandex rules.
+    place_enabled = models.BooleanField(_("Xaritada baholash so'rovi yoqilgan"), default=True)
+    place_after_hours = models.PositiveSmallIntegerField(_("Yetkazilgandan necha soat keyin"), default=24, validators=[MinValueValidator(2), MaxValueValidator(240)])
+    place_until_hours = models.PositiveSmallIntegerField(_("Necha soatgacha so'ralsin"), default=72, validators=[MinValueValidator(3), MaxValueValidator(720)])
+    place_repeat_days = models.PositiveSmallIntegerField(_("Bir mijozga qayta so'ramaslik (kun)"), default=180, validators=[MinValueValidator(7), MaxValueValidator(3650)])
+    google_review_url = models.URLField(_("Google sharh havolasi"), max_length=300, blank=True,
+                                        default="https://search.google.com/local/writereview?placeid=ChIJk3KlsR9frjgRpScJnyLjlR4")
+    yandex_review_url = models.URLField(_("Yandex sharh havolasi"), max_length=300, blank=True,
+                                        default="https://yandex.uz/maps/org/131858117404/reviews/?add-review=true")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
