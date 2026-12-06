@@ -343,6 +343,15 @@ class ChannelAutoPostSettingsAdmin(PremiumFormMixin, admin.ModelAdmin):
                       hero_stat("Avtopostlar", auto.count(), "#0ea5e9", "jami", "fa-paper-plane")],
         }
 
+    @staticmethod
+    def _catalogue(obj):
+        """The whole catalogue's cards, read once per page view and shared by the panels below."""
+        if not hasattr(obj, "_nz_catalogue"):
+            from apps.telegram_bot.infrastructure.daily_posts import catalogue
+
+            obj._nz_catalogue = catalogue()
+        return obj._nz_catalogue
+
     @admin.display(description="")
     def today_panel(self, obj):
         from datetime import datetime
@@ -365,7 +374,7 @@ class ChannelAutoPostSettingsAdmin(PremiumFormMixin, admin.ModelAdmin):
                 state = format_html('<span class="nzi-muted">{}</span>', "vaqti o'tdi — bugun bu vaqtda jadval posti chiqmadi")
             else:
                 try:
-                    pv = dp.preview(slot)
+                    pv = dp.preview(slot, self._catalogue(obj))
                 except Exception as exc:  # noqa: BLE001
                     pv, state = None, format_html('<span class="nzi-muted">hisoblab bo\'lmadi: {}</span>', exc)
                 else:
@@ -398,7 +407,7 @@ class ChannelAutoPostSettingsAdmin(PremiumFormMixin, admin.ModelAdmin):
         from apps.telegram_bot.infrastructure.channel_autopost import caption, candidates
 
         try:
-            events = candidates(obj)[:5]
+            events = candidates(obj, self._catalogue(obj))[:5]
         except Exception as exc:  # noqa: BLE001
             return format_html('<p class="nzi-none">Hisoblab bo\'lmadi: {}</p>', exc)
         if not events:

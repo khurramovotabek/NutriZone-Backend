@@ -186,14 +186,20 @@ def _recently_posted(channel: str, days: int) -> set[str]:
             .exclude(status__in=("draft", "failed")).values_list("product_id", flat=True)}
 
 
-def pool() -> list[dict]:
-    """Postable products: published, in stock, priced, with a photo."""
+def catalogue() -> tuple[list, list[dict]]:
+    """Published products and their uz cards (price, stock, photo). Costly (the whole catalogue): compute once per
+    request and hand it to pool() / preview() / channel_autopost.candidates()."""
     from apps.products.infrastructure.models import Product
     from apps.products.infrastructure.selectors import _cards_with_price_and_rating
 
     products = list(Product.objects.filter(status="published").prefetch_related("translations", "media", "variants"))
-    return [c for c in _cards_with_price_and_rating(products, "uz")
-            if c.get("stock_status") == "in_stock" and c.get("price") and c.get("primary_image_path")]
+    return products, _cards_with_price_and_rating(products, "uz")
+
+
+def pool(cat: tuple[list, list[dict]] | None = None) -> list[dict]:
+    """Postable products: published, in stock, priced, with a photo."""
+    _products, cards = cat or catalogue()
+    return [c for c in cards if c.get("stock_status") == "in_stock" and c.get("price") and c.get("primary_image_path")]
 
 
 def pick(kind: str, cards: list[dict], exclude: set[str], rng: random.Random | None = None) -> dict | None:
@@ -243,8 +249,8 @@ def build_post(slot, card: dict, extra: dict, template: str, chan: str, *, key: 
     )
 
 
-def preview(slot) -> dict | None:
-    """What this slot would post right now (dashboard panel) -- nothing is saved."""
+def preview(slot, cat: tuple[list, list[dict]] | None = None) -> dict | None:
+    """What this slot would post right now (dashboard panel) -- nothing is saved. `cat`: a catalogue() already read."""
     from apps.telegram_bot.infrastructure.models import ChannelAutoPostSettings
 
     s = ChannelAutoPostSettings.get()
@@ -255,7 +261,7 @@ def preview(slot) -> dict | None:
         product = tip_product(entry)
         return {"card": {"id": str(product.pk) if product else "", "name": f"💡 {entry.title}"},
                 "body": f"<b>{_md_html(slot.heading or '💡 Kun maslahati')}</b>\n\n<b>{_md_html(entry.title)}</b>\n\n{_md_html(entry.answer_uz.strip())}"}
-    cards = pool()
+    cards = pool(cat)
     card = pick(slot.kind, cards, _recently_posted(channel(), s.repeat_days), random.Random(f"{timezone.localdate()}:{slot.pk}"))
     if not card:
         return None

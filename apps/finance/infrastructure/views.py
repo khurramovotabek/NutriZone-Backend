@@ -514,7 +514,14 @@ def void_view(request, pk):
 def urls():
     from django.urls import path
 
-    v = admin.site.admin_view
+    def v(view):
+        def cached(request, *args, **kwargs):
+            with ledger.flows_cache():
+                return view(request, *args, **kwargs)
+
+        cached.__name__ = view.__name__
+        return admin.site.admin_view(cached)
+
     return [
         path("finance/overview/", v(overview_view), name="nz_finance"),
         path("finance/report/", v(report_view), name="nz_finance_report"),

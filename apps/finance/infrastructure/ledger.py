@@ -5,6 +5,8 @@ payments, supplier payments and payroll -- see SOURCES) + manual operations (Tra
 from __future__ import annotations
 
 from collections import defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -57,8 +59,35 @@ def _add(bucket: dict, day: date, source: str, amount: Decimal, store_id=None, r
         f.refs.append(ref)
 
 
+# One page (overview, P&L, cash flow...) asks for the automatic flows of many overlapping ranges -- 17 times on the
+# overview. Inside flows_cache() they are read once for the widest range asked and every range is a slice of it.
+_FLOWS: ContextVar[dict | None] = ContextVar("nz_finance_flows", default=None)
+
+
+@contextmanager
+def flows_cache():
+    token = _FLOWS.set({})
+    try:
+        yield
+    finally:
+        _FLOWS.reset(token)
+
+
 def auto_flows(start: date, end: date) -> list[Flow]:
     """Automatic flows for the days start..end (inclusive)."""
+    cache = _FLOWS.get()
+    if cache is None:
+        return _read_flows(start, end)
+    if start > end:
+        return []
+    lo, hi = cache.get("range", (None, None))
+    if lo is None or start < lo or end > hi:
+        lo, hi = (start, end) if lo is None else (min(lo, start), max(hi, end))
+        cache["range"], cache["flows"] = (lo, hi), _read_flows(lo, hi)
+    return [f for f in cache["flows"] if start <= f.day <= end]
+
+
+def _read_flows(start: date, end: date) -> list[Flow]:
     from apps.ordering.infrastructure.models import OrderLineItemModel, OrderModel, OrderStatusHistoryEntryModel
     from apps.payment.infrastructure.models import PaymentModel
     from apps.pos.infrastructure import sales_reports as rep

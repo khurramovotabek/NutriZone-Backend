@@ -77,14 +77,14 @@ def _channel(settings_row) -> str:
     return _default_channel()
 
 
-def candidates(settings_row) -> list[tuple[str, dict, str]]:
-    """(kind, card, dedupe_key) for every event not posted yet. Also refreshes the stock flags."""
-    from apps.products.infrastructure.models import Product
-    from apps.products.infrastructure.selectors import _cards_with_price_and_rating
+def candidates(settings_row, cat: tuple[list, list[dict]] | None = None) -> list[tuple[str, dict, str]]:
+    """(kind, card, dedupe_key) for every event not posted yet. Also refreshes the stock flags.
+    `cat`: a daily_posts.catalogue() already read in this request."""
+    from apps.telegram_bot.infrastructure.daily_posts import catalogue
     from apps.telegram_bot.infrastructure.models import ProductStockFlag, TelegramPost
 
-    products = list(Product.objects.filter(status="published").prefetch_related("translations", "media", "variants"))
-    cards = {c["id"]: c for c in _cards_with_price_and_rating(products, "uz")}
+    products, card_list = cat or catalogue()
+    cards = {c["id"]: c for c in card_list}
     posted = set(TelegramPost.objects.filter(dedupe_key__isnull=False).values_list("dedupe_key", flat=True))
     for keys in TelegramPost.objects.filter(source="digest").values_list("bundle", flat=True):
         posted.update(keys or [])
