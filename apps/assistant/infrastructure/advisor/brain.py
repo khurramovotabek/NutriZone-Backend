@@ -326,8 +326,8 @@ def _health(seen: Seen, loc: str, age: int | None = None) -> Reply:  # noqa: C90
         from apps.assistant.infrastructure.advisor import expert
 
         cat = expert.category_id(allowed_kind)
-        found = _search(loc=loc, limit=3, category=cat, sort="-popularity") if cat else _search(allowed_kind, loc, limit=3, sort="-popularity")
-        ids = [p["id"] for p in found]
+        found = _search(loc=loc, limit=8, category=cat, sort="-popularity") if cat else _search(allowed_kind, loc, limit=8, sort="-popularity")
+        ids = [p["id"] for p in found if p["in_stock"]][:3]
     elif "child" in conds:
         idx = _index()["cats"]
         kids = [cid for name, cid in idx.items() if any(w in name for w in ("bolalar", "детск", "kids", "children"))]
@@ -561,8 +561,8 @@ def _best_for_goal(goal: str, loc: str) -> Reply | None:
     for kind in reco.STACKS.get(goal, [])[:3]:
         sub = "isolate" if (goal == "weight_loss" and kind == "protein") else None
         cat = (sub and expert.category_id(kind, sub)) or expert.category_id(kind)
-        found = _search(loc=loc, limit=2, category=cat, sort="-popularity") if cat else _search(reco.QUERIES.get(kind, kind), loc, limit=2, sort="-popularity")
-        for p in found:
+        found = _search(loc=loc, limit=6, category=cat, sort="-popularity") if cat else _search(reco.QUERIES.get(kind, kind), loc, limit=6, sort="-popularity")
+        for p in [x for x in found if x["in_stock"]][:2]:  # a pick must be buyable: the product filter passes on any variant
             if p["id"] not in seen_ids:
                 items.append(p)
                 seen_ids.add(p["id"])
