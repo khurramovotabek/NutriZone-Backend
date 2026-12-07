@@ -418,3 +418,62 @@ class TestCandidateLookup:
             monkeypatch.setattr(ss, "_OSA", real)
             prepared.token_scores.clear()
             assert ss._scores_for(prepared, q) == full, q
+
+
+
+class TestCategoryShelf:
+    """The query names a shelf ("protein" -> Proteinlar): its products rank first and are reported as the kind."""
+
+    def _index(self):
+        proteins = ss._index_entry(self._product("Isopure Zero Carb Whey Isolate"), 10, True, self._path("cat-iso", "Izolyat", "cat-prot", "Proteinlar"))
+        whey = ss._index_entry(self._product("Gold Standard 100% Whey Protein"), 50, True, self._path("cat-whey", "Whey protein", "cat-prot", "Proteinlar"))
+        bar = ss._index_entry(self._product("Big Block protein batonchigi"), 400, True, self._path("cat-bar", "Protein batonchiklar", "cat-snack", "Protein sneklar"))
+        return [bar, whey, proteins], (bar, whey, proteins)
+
+    @staticmethod
+    def _path(*pairs):
+        return tuple((pairs[i], (ss._name_keys(pairs[i + 1]),)) for i in range(0, len(pairs), 2))
+
+    @staticmethod
+    def _product(name):
+        class _Qs(list):
+            def all(self):
+                return self
+
+        p = type("P", (), {})()
+        p.id = uuid.uuid4()
+        p.translations = _Qs([type("T", (), {"name": name, "slug": ""})()])
+        p.brand_id = p.category_id = None
+        p.brand = p.category = None
+        p.variants = p.tag_links = p.flavours = _Qs()
+        p.goals = []
+        return p
+
+    def test_protein_names_the_proteins_shelf(self):
+        index, (bar, whey, iso) = self._index()
+        outcome = ss.search("protein", index)
+        assert outcome.kind_category == "cat-prot"
+        assert outcome.kind_ids == frozenset({whey.id, iso.id})
+        # the best-selling bar still matches, but the shelf's products outrank it
+        assert outcome.product_ids.index(whey.id) < outcome.product_ids.index(bar.id)
+
+    def test_relevance_is_reported_without_popularity(self):
+        index, (bar, whey, _) = self._index()
+        outcome = ss.search("protein", index)
+        assert outcome.relevance[whey.id] > outcome.relevance[bar.id]
+
+    def test_a_brand_query_names_no_shelf(self):
+        index, _ = self._index()
+        assert ss.search("isopure", index).kind_category is None
+
+
+@pytest.mark.parametrize("query, name", [
+    ("suyak uchun", "Solgar Calcium Magnesium"),
+    ("qizlar uchun vitamin", "Opti-Women multivitamin"),
+    ("bolalar vitamin", "ChildLife Kids Multi Vitamin"),
+    ("sheyker", "NutriZone shaker 600 ml"),
+])
+def test_audience_and_body_words(query, name):
+    target = _entry(name)
+    other = _entry("Applied Nutrition Creatine Monohydrate")
+    assert ss.search(query, [other, target]).product_ids[:1] == [target.id]

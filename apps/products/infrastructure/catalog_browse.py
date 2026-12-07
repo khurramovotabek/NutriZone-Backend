@@ -417,6 +417,9 @@ def _predicates(filters: dict) -> dict:
     if sizes:
         bands = sizes & _BAND_IDS
         preds["size"] = OfferTest(lambda o: o.size in sizes or (bool(bands) and size_band(o.size) in bands))
+    near = filters.get("size_near")
+    if near:
+        preds["size"] = OfferTest(_size_near_test(near))
     goals = set(filters.get("goals") or [])
     if goals:
         preds["goal"] = lambda c: bool(c.goals & goals)
@@ -425,6 +428,29 @@ def _predicates(filters: dict) -> dict:
     if filters.get("on_sale"):
         preds["sale"] = lambda c: c.discount > 0
     return preds
+
+
+def _size_near_test(code: str):
+    """"mass:2268" -> a pack within 6 % of 2268 g (5 lb = 2.27 kg = 2268 g = 2270 g); "count:120" -> exactly 120 pieces."""
+    kind, _, raw = str(code).partition(":")
+    try:
+        target = float(raw)
+    except ValueError:
+        return lambda o: True
+    if kind == "mass":
+        return lambda o: bool(o.size) and _grams(o.size) != float("inf") and abs(_grams(o.size) - target) <= target * 0.06
+    count_units = _KIND_UNITS["count"]
+
+    def test(o):
+        for unit in count_units:
+            if o.size and o.size.endswith(unit):
+                try:
+                    return float(o.size[: -len(unit)]) == target
+                except ValueError:
+                    return False
+        return False
+
+    return test
 
 
 def _offer_tests(preds: dict, skip: str | None = None) -> list:
@@ -534,6 +560,7 @@ def browse(query: str | None, filters: dict, sort: str, page: int, page_size: in
     `with_facets=False` (assistant, Telegram bot: no filter panel) skips the facet counts, 0.2-0.5 s per call on prod."""
     suggestion = None
     ranked_ids = None
+    outcome = None
     understood: list[str] = []
     if query:
         # "arzon kreatin", "chegirmadagi protein", "500 minggacha gainer": the order / filter words leave the query
@@ -557,7 +584,10 @@ def browse(query: str | None, filters: dict, sort: str, page: int, page_size: in
         outcome = smart_search.search(query)
         suggestion = outcome.suggestion
         ranked_ids = [uuid.UUID(pid) for pid in outcome.product_ids]
-        ranked_ids += _description_matches(query, locale, exclude=set(ranked_ids))
+        if len(ranked_ids) < DESCRIPTION_FALLBACK_BELOW:
+            # few name matches: products whose description mentions the words help; with plenty they only add noise
+            # (a shaker and a multivitamin "for protein" between the proteins)
+            ranked_ids += _description_matches(query, locale, exclude=set(ranked_ids))
 
     by_id = _load_candidates(ranked_ids, locale)
     if ranked_ids is not None:
@@ -575,7 +605,12 @@ def browse(query: str | None, filters: dict, sort: str, page: int, page_size: in
         effective_sort = "-discount" if "on_sale" in understood else "-popularity"  # "chegirmalar" alone: the deepest deals first
     if not query and effective_sort == "relevance":
         effective_sort = "-created_at"
-    ordered = _sort(matching, effective_sort)
+    if outcome is not None and effective_sort != "relevance":
+        ordered, kind_name = _tiered_sort(matching, effective_sort, outcome, locale)
+        if kind_name:
+            understood = [*understood, f"category:{kind_name}"]
+    else:
+        ordered = _sort(matching, effective_sort)
     start = (page - 1) * page_size
     return {
         "ordered_ids": [c.id for c in ordered[start : start + page_size]],
@@ -584,6 +619,32 @@ def browse(query: str | None, filters: dict, sort: str, page: int, page_size: in
         "suggestion": suggestion,
         "understood": understood,
     }
+
+
+DESCRIPTION_FALLBACK_BELOW = 8
+
+
+def _tiered_sort(matching: list, sort: str, outcome, locale: str) -> tuple[list, str | None]:
+    """A query sorted by price / date / rating: the products the query is really about first, in that order, then the
+    rest in the same order. "arzon protein" sorted by price alone put a shaker and a multivitamin (their descriptions
+    say "protein") above every protein powder.
+
+    Core = the shelf the query names (outcome.kind_ids: "protein" -> everything under Proteinlar) when there is one,
+    otherwise the close matches (relevance within 15 % of the best); description-only matches are never core."""
+    rel = {uuid.UUID(pid): r for pid, r in outcome.relevance.items()}
+    kind_ids = {uuid.UUID(pid) for pid in outcome.kind_ids}
+    if kind_ids and any(c.id in kind_ids for c in matching):
+        core_ids = kind_ids
+    else:
+        best = max((rel.get(c.id, 0.0) for c in matching), default=0.0)
+        core_ids = {c.id for c in matching if best and rel.get(c.id, 0.0) >= best * 0.85}
+    core = [c for c in matching if c.id in core_ids]
+    rest = [c for c in matching if c.id not in core_ids]
+    kind_name = None
+    if outcome.kind_category and core and kind_ids:
+        category = orm.Category.objects.filter(id=outcome.kind_category).prefetch_related("translations").first()
+        kind_name = _category_name(category, locale) if category else None
+    return _sort(core, sort) + _sort(rest, sort), kind_name
 
 
 def _description_matches(query: str, locale: str, exclude: set) -> list:

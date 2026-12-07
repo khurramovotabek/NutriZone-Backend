@@ -12,6 +12,7 @@ Only unambiguous words are understood. A number becomes a price only next to a p
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from apps.products.infrastructure.smart_search import normalize
@@ -37,6 +38,44 @@ _THOUSAND = {"ming", "tis", "tisyach", "tisyachi", "tisyach", "k"}
 _MILLION = {"mln", "million", "millionov", "mil"}
 _CURRENCY = {"som", "sum", "sumov", "uzs"}
 _PRICE_WORDS = _UPTO | _FROM | _THOUSAND | _MILLION | _CURRENCY
+
+
+# A pack size typed into the query: "2 kg protein", "5 lbs", "908 g", "120 kapsula". Read from the raw text (normalize()
+# would split "2.27" into "2 27"). Mass is matched within a few percent -- 5 lb is 2.27 kg, 2268 g or 2270 g on labels.
+_SIZE_RE = re.compile(
+    r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*("
+    r"kg|kilo\w*|кг|килограмм\w*|"
+    r"gr|g|gramm?\w*|гр|г|грамм\w*|"
+    r"lbs?|funt\w*|фунт\w*|"
+    r"kapsula\w*|kaps|капсул\w*|caps\w*|"
+    r"tabletka\w*|tab|tabs|tablets?|таблет\w*|softgels?"
+    r")(?![\w])",
+    re.IGNORECASE,
+)
+def _size_unit(word: str) -> tuple[str, float]:
+    """("mass", grams per unit) or ("count", 1)."""
+    w = word.lower()
+    if w.startswith(("lb", "funt", "фунт")):
+        return "mass", 453.592
+    if w.startswith(("kg", "kilo", "кг", "килограмм")):
+        return "mass", 1000.0
+    if w.startswith(("g", "гр", "г", "грамм")) and not w.startswith("gel"):
+        return "mass", 1.0
+    return "count", 1.0
+
+
+def _take_size(query: str) -> tuple[str, str | None]:
+    """(query without the size, size code "mass:2268" / "count:120") -- None when there is no plausible pack size."""
+    m = _SIZE_RE.search(query or "")
+    if not m:
+        return query, None
+    amount = float(m.group(1).replace(",", "."))
+    kind, per = _size_unit(m.group(2))
+    value = round(amount * per)
+    if (kind == "mass" and value < 100) or (kind == "count" and not 10 <= value <= 1000):
+        return query, None  # "5 g" is a serving, "3 tabs" a dose -- not a pack size
+    rest = (query[: m.start()] + " " + query[m.end():]).strip()
+    return " ".join(rest.split()), f"{kind}:{value}"
 
 
 @dataclass
@@ -106,11 +145,15 @@ def _split_suffixes(words: list[str]) -> list[str]:
 
 
 def parse(query: str) -> Intent:
+    query, size = _take_size(query or "")
     tokens = _split_suffixes(normalize(query).split())
-    if not tokens:
+    if not tokens and not size:
         return Intent(query=query or "")
     keep: list[str] = []
     intent = Intent(query="")
+    if size:
+        intent.filters["size_near"] = size
+        intent.understood.append(f"size:{size}")
     i = 0
     while i < len(tokens):
         word = tokens[i]

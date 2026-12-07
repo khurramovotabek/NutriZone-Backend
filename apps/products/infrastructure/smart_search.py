@@ -224,6 +224,14 @@ CONCEPTS: tuple[tuple[str, ...], ...] = (
     ("kollagen", "collagen", "коллаген", "bogim", "суставы", "joint"),
     ("magniy", "magnesium", "магний", "rux", "zinc", "цинк", "mineral", "minerallar", "минералы"),
     ("batonchik", "bar", "bars", "батончик", "батончики"),
+    ("massa", "mass", "масса", "массы"),
+    # who / what for -- the shopper names the person or the body part, the label names the nutrient or the audience
+    ("kalsiy", "calcium", "кальций", "suyak", "suyaklar", "кости", "костей", "bone", "bones"),
+    ("ayollar", "ayol", "women", "womens", "woman", "female", "женщин", "женский", "женские", "qizlar"),
+    ("bolalar", "bola", "kids", "kid", "children", "child", "детей", "детские", "детский", "детям"),
+    ("erkaklar", "erkak", "men", "mens", "male", "мужчин", "мужской", "мужские"),
+    ("uyqu", "sleep", "melatonin", "мелатонин", "сон"),
+    ("shaker", "sheyker", "shakerlar", "шейкер", "шейкеры"),
 )
 
 # Training goals (goals.py codes) -> how people ask for them.
@@ -257,6 +265,7 @@ STOPWORDS = frozenset({
     "what", "which", "need", "recommend", "me", "is", "there",
 })
 MATCH_THRESHOLD = 0.6
+TAIL_SHARE = 0.7  # with an exact match on the page, results under 70 % of its relevance are noise, not alternatives
 
 
 @dataclass
@@ -268,6 +277,9 @@ class IndexedProduct:
     display_words: dict[str, str] = field(default_factory=dict)  # phonetic key -> a readable normalized word
     popularity: int = 0
     in_stock: bool = False
+    # the product's category and its ancestors, leaf first: (category id, word keys of its name per locale) --
+    # what the shopper's query says the product *is* ("protein" names the Proteinlar shelf, not every protein bar)
+    category_path: tuple = ()
 
 
 def _fresh_version() -> int:
@@ -290,9 +302,10 @@ def _index_cache_key() -> str:
         version = _fresh_version()
         if not cache.add(_CACHE_VERSION_KEY, version, None):  # another process set it first -- use theirs
             version = cache.get(_CACHE_VERSION_KEY) or version
-    return f"smart_search:index:v{version}"
+    return f"smart_search:index:{_SCHEMA}:v{version}"
 
 
+_SCHEMA = "s2"  # bump when IndexedProduct changes shape: a pickled older index must not be served
 _LOCAL: dict = {}  # this process's copy of the current index version -- unpickling thousands of entries per search is the slow part
 _LAST_KEY = "smart_search:index:last"  # the newest index ever built, any version: what a process serves while a rebuild runs
 _BUILD_LOCK = "smart_search:building:"
@@ -571,8 +584,31 @@ def build_index() -> list[IndexedProduct]:
     )
     sold = _units_sold_by_product()
     stocked = _in_stock_products([p.id for p in products])
+    paths = _category_paths()
 
-    return [_index_entry(p, sold.get(str(p.id), 0), str(p.id) in stocked) for p in products]
+    return [_index_entry(p, sold.get(str(p.id), 0), str(p.id) in stocked, paths.get(str(p.category_id))) for p in products]
+
+
+def _category_paths() -> dict[str, tuple]:
+    """category id -> ((id, word keys per locale), ...) from the category up to its root."""
+    from apps.products.infrastructure import models as orm
+
+    nodes = {}
+    for c in orm.Category.objects.prefetch_related("translations"):
+        nodes[str(c.id)] = (str(c.parent_id) if c.parent_id else None, tuple(_name_keys(t.name) for t in c.translations.all() if t.name))
+    out = {}
+    for cid in nodes:
+        path, seen, cur = [], set(), cid
+        while cur and cur in nodes and cur not in seen:
+            seen.add(cur)
+            path.append((cur, nodes[cur][1]))
+            cur = nodes[cur][0]
+        out[cid] = tuple(path)
+    return out
+
+
+def _name_keys(name: str) -> tuple[str, ...]:
+    return tuple(k for k in (phonetic(w) for w in normalize(name).split()) if k not in _STOP_KEYS)
 
 
 def _searchable_texts(product):
@@ -592,9 +628,12 @@ def _searchable_texts(product):
         yield from ((t.name, "tag") for t in flavour.translations.all())
 
 
-def _index_entry(product, popularity: int, in_stock: bool) -> IndexedProduct:
+def _index_entry(product, popularity: int, in_stock: bool, category_path: tuple | None = None) -> IndexedProduct:
     """Every searchable word of one product, each kept under its highest-weight field."""
     entry = IndexedProduct(id=str(product.id), popularity=popularity, in_stock=in_stock)
+    if category_path is None and product.category_id:  # no tree at hand (tests): the product's own category alone
+        category_path = ((str(product.category_id), tuple(_name_keys(t.name) for t in product.category.translations.all() if t.name)),)
+    entry.category_path = tuple(category_path or ())
     entry.phrases = [normalize(t.name) for t in product.translations.all() if t.name]
     best_field: dict[str, str] = {}
     for text, field_name in _searchable_texts(product):
@@ -621,7 +660,7 @@ def _index_entry(product, popularity: int, in_stock: bool) -> IndexedProduct:
             if key not in best_field:
                 best_field[key] = field_name  # no display word: a vocabulary match is never offered as a "did you mean"
 
-    for group in {_CONCEPT_OF[k] for k in list(best_field) if k in _CONCEPT_OF}:
+    for group in {g for k in list(best_field) if (g := _concept_of(k)) is not None}:
         add(_CONCEPT_KEYS[group], "concept")
     for goal in product.goals or []:
         add(_GOAL_KEYS.get(goal, ()), "goal")
@@ -635,6 +674,26 @@ def _keys(phrases) -> tuple[str, ...]:
 
 _CONCEPT_KEYS = [_keys(group) for group in CONCEPTS]
 _CONCEPT_OF = {key: i for i, keys in enumerate(_CONCEPT_KEYS) for key in keys}
+_CONCEPT_STEMS = sorted(((key, i) for key, i in _CONCEPT_OF.items() if len(key) >= 5 and not key.isdigit()), key=lambda kv: -len(kv[0]))
+
+
+# Uzbek / Russian endings a group word takes on a label or a category ("proteinlar", "batonchigi", "vitaminlari",
+# "протеина") -- not English "-s": "Fat Burners" must not join the carnitine group through "burner".
+_INFLECTIONS = frozenset({"lar", "lari", "larni", "larga", "larda", "i", "si", "gi", "ni", "ga", "da", "dan", "ning", "a", "ov", "ami", "e", "u", "om"})
+
+
+def _concept_of(key: str) -> int | None:
+    """The concept group a product word belongs to -- as written, or a group word with an Uzbek/Russian ending
+    (k -> g before a vowel as Uzbek writes it: "batonchik" -> "batonchigi")."""
+    group = _CONCEPT_OF.get(key)
+    if group is not None or len(key) < 6:
+        return group
+    for stem, i in _CONCEPT_STEMS:
+        if key.startswith(stem) and key[len(stem):] in _INFLECTIONS:
+            return i
+        if stem.endswith("k") and key.startswith(stem[:-1] + "g") and key[len(stem):] in _INFLECTIONS:
+            return i
+    return None
 _GOAL_KEYS = {goal: _keys(terms) for goal, terms in GOAL_TERMS.items()}
 _VOCAB_FIELDS = frozenset({"concept", "goal"})
 _ENDING = re.compile(r"[aeiou]+$")
@@ -656,6 +715,11 @@ _STOP_KEYS = frozenset(phonetic(normalize(w)) for w in STOPWORDS if normalize(w)
 class SearchOutcome:
     product_ids: list[str]
     suggestion: str | None
+    relevance: dict[str, float] = field(default_factory=dict)  # product id -> match quality (no popularity in it)
+    # the category the query names ("protein" -> Proteinlar, "shaker" -> Shakerlar) and the products on that shelf:
+    # with "arzon protein" the cheapest *proteins* come first, not a shaker whose description says "protein"
+    kind_category: str | None = None
+    kind_ids: frozenset = frozenset()
 
 
 def search(query: str, index: list[IndexedProduct] | None = None) -> SearchOutcome:
@@ -757,11 +821,86 @@ def _rank(index, prepared, tokens, token_keys, normalized, joined_code, relaxed:
         relevance = sum(s for _, s in per_token) / len(per_token)
         if len(tokens) > 1 and any(normalized in phrase for phrase in entry.phrases):
             relevance += 0.15
+        affinity, kind = _category_affinity(token_keys, getattr(entry, "category_path", ()))
+        relevance += 0.15 if affinity == 1.0 else 0.03 * affinity  # on the named shelf > half-named ("Protein sneklar")
         score = relevance * 100 + 3 * math.log1p(entry.popularity) + (1.5 if entry.in_stock else 0)
-        scored.append((score, entry, per_token))
+        scored.append((score, entry, per_token, relevance, kind))
 
     scored.sort(key=lambda row: row[0], reverse=True)
-    return SearchOutcome([entry.id for _, entry, _ in scored], _suggestion(tokens, scored))
+    # a strong match exists: drop the far-fetched tail (typo neighbours "ketchup" / "gummy" for "shaker", "ananas" for "banan")
+    top_relevance = max((row[3] for row in scored), default=0.0)
+    if top_relevance >= 0.95 and not relaxed:
+        scored = [row for row in scored if row[3] >= top_relevance * TAIL_SHARE]
+    kind_category, kind_ids = _kind_shelf(scored)
+    return SearchOutcome(
+        [row[1].id for row in scored],
+        _suggestion(tokens, [row[:3] for row in scored]),
+        relevance={row[1].id: row[3] for row in scored},
+        kind_category=kind_category,
+        kind_ids=kind_ids,
+    )
+
+
+@lru_cache(maxsize=131072)
+def _token_names_word(token_key: str, word_key: str, by_concept: bool = False) -> bool:
+    """A query word names a category word: as typed, a prefix either way ("protein" ~ "proteinlar"), an inflection or a
+    close typo -- or, with `by_concept`, another word of its concept group ("gainer" ~ "Geynerlar")."""
+    if token_key == word_key or _same_stem(token_key, word_key):
+        return True
+    if len(token_key) >= 3 and (word_key.startswith(token_key) or (len(word_key) >= 4 and token_key.startswith(word_key))):
+        return True
+    if word_score(token_key, word_key) >= 0.86:
+        return True
+    if by_concept:
+        group = _concept_of(token_key)
+        return group is not None and group == _concept_of(word_key)
+    return False
+
+
+def _category_affinity(token_keys: list[str], path: tuple) -> tuple[float, str | None]:
+    """How completely the query names one of the product's categories: 1.0 = a whole category name ("Proteinlar",
+    "Whey protein"), 0.5 = half of it ("Protein sneklar" for "protein"). Returns (best share, the deepest fully named
+    category). The words as written decide first; the concept groups only when they name no category on the path
+    ("protein" names Proteinlar, not the Whey protein leaf through whey = protein)."""
+    best, kind = 0.0, None
+    for by_concept in (False, True):
+        for category_id, names in path:
+            for keys in names:
+                if not keys:
+                    continue
+                named = sum(1 for wk in keys if any(_token_names_word(tk, wk, by_concept) for tk in token_keys))
+                share = named / len(keys)
+                if share >= 0.5 and share > best:
+                    best = share
+                if share == 1.0 and kind is None:
+                    kind = category_id  # path is leaf first: the first full match is the most specific shelf
+                    break
+            if kind:
+                break
+        if kind:
+            break
+    return best, kind
+
+
+def _kind_shelf(scored) -> tuple[str | None, frozenset]:
+    """The shelf the query names, read off the best results: the category most of the top 12 fully match, and every
+    result under that category (or beneath it)."""
+    top = [row for row in scored[:12] if row[4]]
+    if not top:
+        return None, frozenset()
+    counts: dict[str, int] = {}
+    for row in top:
+        counts[row[4]] = counts.get(row[4], 0) + 1
+    kind = max(counts, key=lambda k: counts[k])
+    if counts[kind] * 2 < len(top) and len(counts) > 1:
+        # results spread over several fully named shelves: take their common ancestor if they share one
+        paths = [[cid for cid, _ in row[1].category_path] for row in top]
+        common = [cid for cid in paths[0] if all(cid in p for p in paths[1:])]
+        if not common:
+            return None, frozenset()
+        kind = common[0]
+    ids = frozenset(row[1].id for row in scored if any(cid == kind for cid, _ in getattr(row[1], "category_path", ())))
+    return kind, ids
 
 
 def _suggestion(tokens: list[str], scored) -> str | None:
@@ -773,7 +912,8 @@ def _suggestion(tokens: list[str], scored) -> str | None:
     changed = False
     for original, (word_key, score) in zip(tokens, per_token, strict=True):
         display = top.display_words.get(word_key, original)
-        if score >= MATCH_THRESHOLD and score < 0.88 and phonetic(display) != phonetic(original):
+        # a completed word ("batonchik" -> "batonchiklar") is not a typo: only a real correction is offered
+        if score >= MATCH_THRESHOLD and score < 0.88 and phonetic(display) != phonetic(original) and not phonetic(display).startswith(phonetic(original)):
             corrected.append(display)
             changed = True
         else:

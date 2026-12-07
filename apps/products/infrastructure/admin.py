@@ -802,8 +802,40 @@ class ProductVariantPhotoFilter(admin.SimpleListFilter):
         return queryset
 
 
+
+
+def smart_admin_ids(search_term: str, limit: int = 300) -> list:
+    """Product ids the storefront's smart search finds for a dashboard search box -- typos ("protien"), Cyrillic
+    ("креатин"), brand shorthand ("on gsw") and the shopper vocabulary the plain icontains search misses. Only
+    published products are in that index, so it is added to the plain search, never instead of it."""
+    term = (search_term or "").strip()
+    if len(term) < 2:
+        return []
+    try:
+        from apps.products.infrastructure import smart_search
+
+        return smart_search.search(term).product_ids[:limit]
+    except Exception:  # a dashboard search must never fail because the index is rebuilding
+        return []
+
+
+class SmartSearchAdminMixin:
+    """Plain admin search (names, SKU, barcode) OR the smart search's matches. `smart_search_path` = how the admin's
+    rows reach the product ("id" for products, "product_id" for variants)."""
+
+    smart_search_path = "id"
+
+    def get_search_results(self, request, queryset, search_term):
+        qs, may_have_duplicates = super().get_search_results(request, queryset, search_term)
+        ids = smart_admin_ids(search_term)
+        if ids:
+            qs = qs | queryset.filter(**{f"{self.smart_search_path}__in": ids})
+            may_have_duplicates = True
+        return qs, may_have_duplicates
+
+
 @admin.register(orm.Product)
-class ProductAdmin(ExcelExportMixin, CatalogFormMixin, CatalogAnalyticsMixin, admin.ModelAdmin):
+class ProductAdmin(SmartSearchAdminMixin, ExcelExportMixin, CatalogFormMixin, CatalogAnalyticsMixin, admin.ModelAdmin):
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
         token = _PRICE_LOOKUP.set({})  # see _default_price_entry_for
         try:
@@ -835,7 +867,7 @@ class ProductAdmin(ExcelExportMixin, CatalogFormMixin, CatalogAnalyticsMixin, ad
     list_display_links = ("thumbnail_display", "product_col")
     list_filter = (("status", titled("Holat")), ("brand", titled("Brend")), ("category", titled("Kategoriya")), ProductVariantPhotoFilter)
     analytics_title = "Mahsulotlar"  # Phase 08.3: brand/category filters were a genuine gap -- this phase's own explicit filter requirement
-    search_fields = ("translations__name", "variants__sku")
+    search_fields = ("translations__name", "variants__sku", "variants__barcode", "variants__extra_barcodes__barcode")
     list_per_page = 25  # Phase 08.3's own explicit default pagination requirement
     # Product has no Meta.ordering (id is a random UUID, not
     # chronological), so without this the change list previously came
@@ -1418,7 +1450,7 @@ class ProductVariantPageForm(ProductVariantAdminForm):
 
 
 @admin.register(orm.ProductVariant)
-class ProductVariantAdmin(ExcelExportMixin, CatalogFormMixin, CatalogAnalyticsMixin, admin.ModelAdmin):
+class ProductVariantAdmin(SmartSearchAdminMixin, ExcelExportMixin, CatalogFormMixin, CatalogAnalyticsMixin, admin.ModelAdmin):
     """
     Phase 08.3: standalone "Variants Workspace" -- previously only
     available as an inline on ProductAdmin, not as its own list view.
@@ -1430,6 +1462,8 @@ class ProductVariantAdmin(ExcelExportMixin, CatalogFormMixin, CatalogAnalyticsMi
     it here would mean either fabricating a field or reaching across
     a bounded-context boundary this phase wasn't scoped to cross.
     """
+
+    smart_search_path = "product_id"
     excel_title = "Mahsulot variantlari"
     excel_select_related = ("product", "package")
     excel_columns = [
