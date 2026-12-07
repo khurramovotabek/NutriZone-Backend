@@ -584,9 +584,10 @@ def browse(query: str | None, filters: dict, sort: str, page: int, page_size: in
         outcome = smart_search.search(query)
         suggestion = outcome.suggestion
         ranked_ids = [uuid.UUID(pid) for pid in outcome.product_ids]
-        if len(ranked_ids) < DESCRIPTION_FALLBACK_BELOW:
+        if len(ranked_ids) < DESCRIPTION_FALLBACK_BELOW and not (ranked_ids and outcome.kind_ids):
             # few name matches: products whose description mentions the words help; with plenty they only add noise
-            # (a shaker and a multivitamin "for protein" between the proteins)
+            # (a shaker and a multivitamin "for protein" between the proteins). A query that names a shelf ("shaker"
+            # -> Shakerlar) already has its answer: descriptions only bring creatine chews that "shake" nothing.
             ranked_ids += _description_matches(query, locale, exclude=set(ranked_ids))
 
     by_id = _load_candidates(ranked_ids, locale)

@@ -284,3 +284,25 @@ class TestCandidatesSharedAcrossProcesses:
         for c in built.values():
             assert c.offers  # every candidate has at least one offer
             assert isinstance(c.name, str)
+
+
+class TestDescriptionFallback:
+    def _run(self, client, catalog, outcome):
+        with patch("apps.products.infrastructure.smart_search.search", return_value=outcome), \
+             patch("apps.products.infrastructure.catalog_browse._description_matches", return_value=[catalog["b_bcaa"].id]) as desc:
+            body = _get(client, catalog, q="whey")
+        return _ids(body), desc
+
+    def test_few_name_matches_borrow_description_matches(self, client, catalog):
+        from apps.products.infrastructure.smart_search import SearchOutcome
+
+        ids, desc = self._run(client, catalog, SearchOutcome([str(catalog["a_whey"].id)], None))
+        assert desc.called and _id(catalog["b_bcaa"]) in ids
+
+    def test_query_naming_a_shelf_keeps_only_that_shelf(self, client, catalog):
+        """"shaker" -> the shaker shelf; creatine chews whose description says "shake" stay out."""
+        from apps.products.infrastructure.smart_search import SearchOutcome
+
+        pid = str(catalog["a_whey"].id)
+        ids, desc = self._run(client, catalog, SearchOutcome([pid], None, {pid: 1.0}, "Shakerlar", frozenset({pid})))
+        assert not desc.called and ids == [pid]
