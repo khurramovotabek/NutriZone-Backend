@@ -176,7 +176,7 @@ map $http_cookie $nz_page_locale {
 map $uri $nz_page_path_skip {
     default 1;
     "~^/(?:ru|en)?/?$" 0;
-    "~^/(?:(?:ru|en)/)?(?:products|categories|brands|blog|guides|top|stores|store|about|contact|delivery|app|privacy|terms|loyalty)(?:/|$)" 0;
+    "~^/(?:(?:ru|en)/)?(?:products|categories|brands|blog|guides|top|sport-ozuqalari|stores|store|about|contact|delivery|app|privacy|terms|loyalty)(?:/|$)" 0;
     "~^/oz(?:/|$)" 0;
 }
 # RSC navigation/prefetch requests carry per-client router state -- only full HTML documents are cached.
