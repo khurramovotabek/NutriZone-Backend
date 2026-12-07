@@ -561,7 +561,8 @@ def _best_for_goal(goal: str, loc: str) -> Reply | None:
     for kind in reco.STACKS.get(goal, [])[:3]:
         sub = "isolate" if (goal == "weight_loss" and kind == "protein") else None
         cat = (sub and expert.category_id(kind, sub)) or expert.category_id(kind)
-        found = _search(loc=loc, limit=6, category=cat, sort="-popularity") if cat else _search(reco.QUERIES.get(kind, kind), loc, limit=6, sort="-popularity")
+        query = "l-carnitine" if kind == "carnitine" else ""  # its shelf is "fat burners": Animal Cuts and caffeine are not L-carnitine
+        found = _search(query or reco.QUERIES.get(kind, kind), loc, limit=6, sort="-popularity") if (query or not cat) else _search(loc=loc, limit=6, category=cat, sort="-popularity")
         for p in [x for x in found if x["in_stock"]][:2]:  # a pick must be buyable: the product filter passes on any variant
             if p["id"] not in seen_ids:
                 items.append(p)
