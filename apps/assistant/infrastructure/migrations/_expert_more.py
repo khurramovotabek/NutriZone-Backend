@@ -231,7 +231,7 @@ E = [
      "4. **Kofein** 3 mg/kg mashg'ulot yoki jangdan 45–60 daqiqa oldin — chidamlilik va reaksiya (kechqurun emas).\n"
      "5. **Omega-3 va D3** — bo'g'imlar, tiklanish, immunitet.\n\n"
      "**Kerak emas:** testosteron «bustyorlari», kuchli yog' yoqiruvchilar — natija kam, xavf bor.\n"
-     "⚠️ 18 yoshgacha — faqat oddiy ovqat, protein (zarur bo'lsa) va murabbiy/shifokor maslahati. Musobaqa oldidan har qanday qo'shimcha doping ro'yxatiga mosligini tekshiring.\n\n"
+     "⚠️ O'smirlarga: protein 4 yoshdan, kreatin 12 yoshdan — yoshga mos dozada; yog' yoqiruvchi va kuchli stimulyatorlar — 18 yoshdan. Musobaqa oldidan har qanday qo'shimcha doping ro'yxatiga mosligini tekshiring.\n\n"
      "Vazningiz va toifangizni yozsangiz, aniq reja tuzib beraman.",
      "🥊 **Для единоборств (бокс, борьба, дзюдо, ММА) главное:**\n\n"
      "1. **Протеин** — 1,6–2,2 г/кг в день; восстановление после ударов и тяжёлых тренировок.\n"
@@ -240,7 +240,7 @@ E = [
      "4. **Кофеин** 3 мг/кг за 45–60 минут до тренировки или боя — выносливость и реакция (не вечером).\n"
      "5. **Омега-3 и D3** — суставы, восстановление, иммунитет.\n\n"
      "**Не нужно:** «бустеры тестостерона», жёсткие жиросжигатели — эффекта мало, риск есть.\n"
-     "⚠️ До 18 лет — обычная еда, протеин (если нужно) и совет тренера/врача. Перед соревнованиями проверяйте любую добавку на соответствие допинг-листу.\n\n"
+     "⚠️ Подросткам: протеин с 4 лет, креатин с 12 лет — в дозировке по возрасту; жиросжигатели и сильные стимуляторы — с 18 лет. Перед соревнованиями проверяйте любую добавку на соответствие допинг-листу.\n\n"
      "Напишите вес и категорию — составлю точный план.",
      "🥊 **For combat sports (boxing, wrestling, judo, MMA) the essentials:**\n\n"
      "1. **Protein** — 1.6–2.2 g/kg a day; recovery after hits and hard sessions.\n"
@@ -249,7 +249,7 @@ E = [
      "4. **Caffeine** 3 mg/kg 45–60 min before training or a fight — endurance and reaction (not in the evening).\n"
      "5. **Omega-3 and D3** — joints, recovery, immunity.\n\n"
      "**Skip:** testosterone \"boosters\", harsh fat burners — little effect, real risk.\n"
-     "⚠️ Under 18 — regular food, protein if needed and a coach's/doctor's advice. Before competing, check every supplement against the anti-doping list.\n\n"
+     "⚠️ For teens: protein from 4 years, creatine from 12 — in an age-appropriate dose; fat burners and strong stimulants — from 18. Before competing, check every supplement against the anti-doping list.\n\n"
      "Send your weight and class and I'll build an exact plan."),
 
     ("usage", 58, "Futbol va jamoaviy sport uchun sport ozuqasi",
@@ -262,7 +262,7 @@ E = [
      "4. **Kreatin** 3–5 g: sprint va takroriy tezlanishlar uchun foydali.\n"
      "5. **Kofein** 3 mg/kg o'yindan 1 soat oldin — ixtiyoriy.\n"
      "6. **D3 va omega-3** — bo'g'im va immunitet.\n\n"
-     "Vazningiz, yoshingiz va haftada necha marta o'ynashingizni yozsangiz, shaxsiy reja tuzaman. 18 yoshgacha — faqat ovqat, suv va zarur bo'lsa protein.",
+     "Vazningiz, yoshingiz va haftada necha marta o'ynashingizni yozsangiz, shaxsiy reja tuzaman. Protein 4 yoshdan, kreatin 12 yoshdan — yoshga mos dozada.",
      "⚽ **Для футбола и командных видов:**\n\n"
      "1. **Углеводы — главное топливо:** за 2–4 часа до игры/тренировки рис, макароны, хлеб, банан. Дольше 90 минут — изотоник или гель в перерыве.\n"
      "2. **Электролиты и вода:** в жару 0,5–1 л в час; сильно потеете — электролиты в таблетках/порошке.\n"
@@ -270,7 +270,7 @@ E = [
      "4. **Креатин** 3–5 г: полезен для спринтов и повторных ускорений.\n"
      "5. **Кофеин** 3 мг/кг за час до игры — по желанию.\n"
      "6. **D3 и омега-3** — суставы и иммунитет.\n\n"
-     "Напишите вес, возраст и сколько раз в неделю играете — составлю личный план. До 18 лет — только еда, вода и при необходимости протеин.",
+     "Напишите вес, возраст и сколько раз в неделю играете — составлю личный план. Протеин — с 4 лет, креатин — с 12 лет, в дозировке по возрасту.",
      "⚽ **For football and team sports:**\n\n"
      "1. **Carbs are the main fuel:** rice, pasta, bread, banana 2–4 hours before a game/session. Longer than 90 min — an isotonic drink or gel at half-time.\n"
      "2. **Electrolytes and water:** 0.5–1 l per hour in the heat; heavy sweater — electrolyte tabs/powder.\n"
@@ -278,7 +278,7 @@ E = [
      "4. **Creatine** 3–5 g: helps sprints and repeated accelerations.\n"
      "5. **Caffeine** 3 mg/kg an hour before the game — optional.\n"
      "6. **D3 and omega-3** — joints and immunity.\n\n"
-     "Send your weight, age and how often you play for a personal plan. Under 18 — food, water and protein only if needed."),
+     "Send your weight, age and how often you play for a personal plan. Protein from 4 years, creatine from 12, in an age-appropriate dose."),
 
     ("faq", 55, "Natija qachon ko'rinadi",
      "natija qachon ko'rinadi\nprotein ichsam qachon natija bo'ladi\nkreatin qachon ta'sir qiladi\nnega natija yo'q\n3 oydan beri zalga boraman natija yo'q\n"

@@ -122,3 +122,67 @@ def test_brand_plus_kind_shows_that_brands_kind(shop):
 
     names = [x["name"] for x in ctx.named_products("OstroVit kreatin", "uz")]
     assert names and all("Creatine" in n for n in names)
+
+
+def test_delivery_to_a_city_links_its_city_page(shop):
+    reply, _ids, _c, meta = answer({}, "Namanganga yetkazib berasizlarmi", "uz")
+    assert meta["last"] == "faq_delivery" and "/sport-ozuqalari/namangan" in reply
+    reply, _ids, _c, _meta = answer({}, "доставка в Бухару сколько стоит", "ru")
+    assert "/ru/sport-ozuqalari/buxoro" in reply
+
+
+def test_region_links_its_centre_page(shop):
+    reply, _ids, _c, _meta = answer({}, "surxondaryoda filial bormi", "uz")
+    assert "/sport-ozuqalari/termiz" in reply
+
+
+def test_a_place_without_a_city_page_gets_no_link(shop):
+    reply, _ids, _c, _meta = answer({}, "Olmaliqqa yetkazib berasizmi", "uz")
+    assert "sport-ozuqalari" not in reply
+
+
+# ----------------------------------------------------------------- owner's rules (2026-12-06): age + payment wording
+
+
+@pytest.mark.parametrize("question, loc, expect", [
+    ("16 yoshdaman kreatin ichsam bo'ladimi", "uz", "Ha — 16 yoshda kreatin"),
+    ("8 yoshli bolaga kreatin mumkinmi", "uz", "12 yoshdan"),
+    ("10 yoshli bolamga protein bersa bo'ladimi", "uz", "Ha — 10 yoshda protein"),
+    ("можно ли подростку 15 лет протеин", "ru", "Да — в 15 лет протеин"),
+])
+def test_age_questions_get_a_straight_answer_by_the_owners_rule(shop, question, loc, expect):
+    reply, _ids, _c, meta = answer({}, question, loc)
+    assert expect in reply
+    assert "18 yoshgacha" not in reply and "до 18" not in reply.lower() and not reply.startswith("⚠️")
+
+
+@pytest.mark.parametrize("question, loc", [("naqd pulda to'lasam bo'ladimi", "uz"), ("qanday to'lash mumkin", "uz"), ("можно ли оплатить наличными", "ru")])
+def test_payment_never_promises_cash_on_delivery(shop, question, loc):
+    reply, _ids, _c, meta = answer({}, question, loc)
+    assert meta["last"] in ("faq_payment", "knowledge")
+    low = reply.lower()
+    assert "naqd" not in low and "наличн" not in low and "yetkazib berishda" not in low and "при доставке" not in low
+
+
+def test_knowledge_base_follows_the_owners_rules(db):
+    from apps.assistant.infrastructure.models import KnowledgeEntry
+
+    texts = " ".join(f"{e.answer_uz} {e.answer_ru} {e.answer_en}" for e in KnowledgeEntry.objects.all())
+    for banned in ("yetkazib berilganda naqd", "наличными/картой при получении", "cash/card on delivery", "Kreatin** — 18 yoshgacha", "**Kimga mos emas:** buyrak kasalligi bo'lsa (shifokor bilan), 18 yoshgacha"):
+        assert banned not in texts
+
+
+def test_store_hours_question_gives_hours(db):
+    from apps.stores.infrastructure.models import Store
+
+    Store.objects.create(name="LifeSport Andijon", slug="ls-andijon", kind="store", status="active", city="Andijon",
+                         working_hours={d: {"open": "10:00", "close": "20:00"} for d in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")})
+    reply, _ids, _c, meta = answer({}, "Andijondagi do'kon soat nechigacha ishlaydi", "uz")
+    assert meta["last"] == "hours" and "LifeSport Andijon" in reply
+
+
+def test_best_for_a_goal_lists_the_goal_stack_not_a_random_shelf(shop):
+    reply, ids, _c, meta = answer({}, "massa uchun eng yaxshi sport ozuqa", "uz")
+    assert meta["last"] in ("best", "ask", "recommend")
+    names = reply
+    assert "Multivitamin" not in names.split("\n")[1] if meta["last"] == "best" else True

@@ -27,19 +27,19 @@ ENTRIES = [
      "do'kondan olib ketsam bo'ladimi\no'zim olib ketaman\nsamovyvoz\nсамовывоз\nзабрать в магазине\npickup in store",
      "olib ketish, samovyvoz, самовывоз, pickup, filial",
      "🏪 **Do'kondan olib ketish bepul.** Rasmiylashtirishda «Do'kondan olib ketish»ni tanlang — ro'yxatda har bir filialda mahsulotlaringiz bor-yo'qligi va ish vaqti ko'rinadi, «Menga eng yaqin» tugmasi eng yaqin do'konni topadi. "
-     "Buyurtma tayyor bo'lgach bildirishnoma keladi; to'lovni do'konda naqd yoki karta bilan qilasiz.",
+     "Buyurtma tayyor bo'lgach bildirishnoma keladi; to'lov tafsilotlarini operator tasdiqlashda aytadi.",
      "🏪 **Самовывоз бесплатный.** При оформлении выберите «Самовывоз из магазина» — в списке видно, в каком филиале есть все ваши товары и часы работы, кнопка «Ближайший ко мне» найдёт ближайший магазин. "
-     "Когда заказ будет готов, придёт уведомление; оплатить можно в магазине наличными или картой.",
+     "Когда заказ будет готов, придёт уведомление; детали оплаты оператор сообщит при подтверждении.",
      "🏪 **In-store pickup is free.** At checkout choose “Pick up in store” — the list shows which branch has all your items and its hours, and “Nearest to me” finds the closest one. "
-     "You're notified when the order is ready; pay in the store by cash or card."),
+     "You're notified when the order is ready; the operator gives you the payment details when confirming."),
     ("policy", 75, "To'lov usullari",
      "qanday to'lasam bo'ladi\nkarta bilan to'lasa bo'ladimi\npayme bormi\nclick bilan to'lov\nкак оплатить\nоплата картой\npayment methods",
      "to'lov, tolov, оплата, payme, click, uzum, karta, naqd, payment",
-     "💳 Ishlayotgan to'lov usullari rasmiylashtirishning **To'lov** bosqichida ko'rsatiladi. Har doim mavjud usul — **naqd yoki karta bilan** do'konda yoki buyurtmani qabul qilganda to'lash. "
+     "💳 Ishlayotgan to'lov usullari rasmiylashtirishning **To'lov** bosqichida ko'rsatiladi. Onlayn to'lov bo'lmasa — operator buyurtmani tasdiqlash qo'ng'irog'ida to'lov usulini aytadi. "
      "«Tez kunda» belgisi turgan usullar hali ulanmagan. NutriZone Coins bilan buyurtmaning bir qismini to'lash ham mumkin.",
-     "💳 Доступные способы оплаты показываются на шаге **Оплата** при оформлении. Всегда доступно — **наличными или картой** в магазине или при получении заказа. "
+     "💳 Доступные способы оплаты показываются на шаге **Оплата** при оформлении. Если онлайн-оплата недоступна — оператор назовёт способ оплаты при подтверждении заказа. "
      "Способы с пометкой «Скоро» ещё не подключены. Часть заказа можно оплатить коинами NutriZone.",
-     "💳 The payment methods that work right now are shown at the **Payment** step of checkout. Always available: **cash or card** in the store or when you receive the order. "
+     "💳 The payment methods that work right now are shown at the **Payment** step of checkout. If online payment isn't available, the operator tells you how to pay on the confirmation call. "
      "Methods marked “Coming soon” aren't connected yet. You can also pay part of an order with NutriZone Coins."),
     ("faq", 70, "Buyurtmam qayerda",
      "buyurtmam qayerda\nbuyurtma qachon keladi\nbuyurtma holati\nгде мой заказ\nкогда привезут\nwhere is my order",

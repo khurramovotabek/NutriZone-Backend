@@ -37,7 +37,7 @@ CHEAP_WORDS = re.compile(r"\b(eng|arzon\w*|hamyonbop\w*|qimmat|emas|qaysi\w*|bir
                          r"вариант\w*|the|cheap\w*|affordable|lowest|price|which|one|option|is|what)\b")
 PROMO = ("chegirma", "aksiya", "skidka", "arzonlash", "sale", "скидк", "акци", "распродаж", "discount", "promo", "deal")
 CONTACT = ("telefon", "raqam", "nomer", "aloqa", "bog'lan", "qo'ng'iroq", "телефон", "номер", "контакт", "связ", "позвон", "phone", "contact", "call you", "number")
-HOURS = ("ish vaqt", "soat nechagacha", "soat nechada", "nechagacha", "ochiqmi", "ochiq", "yopiq", "ishlaysiz", "dam olish", "время работ", "график", "до скольки", "во сколько", "открыт", "работаете", "hours", "open", "close", "working time")
+HOURS = ("ish vaqt", "ish soat", "soat nechagacha", "soat nechigacha", "nechigacha", "soat nechi", "nechida yopil", "nechida ochil", "до какого часа", "soat nechada", "nechagacha", "ochiqmi", "ochiq", "yopiq", "ishlaysiz", "dam olish", "время работ", "график", "до скольки", "во сколько", "открыт", "работаете", "hours", "open", "close", "working time")
 CAN_I = ("bo'ladimi", "mumkinmi", "ichsam", "ichsa", "beraversa", "bersam", "bersa", "можно ли", "можно", "безопасно", "can i", "is it safe", "safe to", "should i")
 HEALTH = {
     "heart": ("yurak", "bosim", "gipertoni", "aritmi", "сердц", "давлен", "гипертон", "аритм", "heart", "blood pressure", "hypertension"),
@@ -254,9 +254,37 @@ def _hours_line(s, loc: str) -> str:
 # --------------------------------------------------------------------------- answers
 
 
-def _health(seen: Seen, loc: str) -> Reply:  # noqa: C901 - one plain branch per condition
+_AGE_RE = re.compile(r"\b(\d{1,2})\s*(?:-?\s*)(?:yosh|ёш|лет|год|years?|yo\b|y\.o)")
+
+
+def _age_answer(seen: Seen, loc: str, age: int | None) -> str:
+    """"16 yoshdaman kreatin ichsam bo'ladimi" -> a straight yes/no by the owner's age rule, with the dose for that age."""
+    if not age:
+        return ""
+    if "creatine" in seen.concepts:
+        if age >= 12:
+            return _l(loc, f"✅ **Ha — {age} yoshda kreatin ichish mumkin.** Kuniga **3 g** monogidrat, har kuni, suv bilan; natija 3–4 haftada.",
+                      f"✅ **Да — в {age} лет креатин можно.** **3 г** моногидрата в день, ежедневно, с водой; эффект через 3–4 недели.",
+                      f"✅ **Yes — creatine is fine at {age}.** **3 g** of monohydrate a day, every day, with water; results in 3–4 weeks.")
+        return _l(loc, f"ℹ️ Kreatin **12 yoshdan** beriladi — {age} yoshda hozircha protein va yaxshi ovqat.",
+                  f"ℹ️ Креатин — **с 12 лет**; в {age} лет пока протеин и хорошее питание.", f"ℹ️ Creatine is **from 12** — at {age}, protein and good food for now.")
+    if set(seen.concepts) & {"protein", "gainer"}:
+        kind = _l(loc, "gainer" if "gainer" in seen.concepts else "protein", "гейнер" if "gainer" in seen.concepts else "протеин", "gainer" if "gainer" in seen.concepts else "protein")
+        if age >= 4:
+            dose = _l(loc, "kuniga 1 porsiya (20–25 g)" if age >= 12 else "porsiyani yoshi va vazniga mos kamaytirib (taxminan yarim porsiya)",
+                      "1 порция в день (20–25 г)" if age >= 12 else "уменьшенной порцией по возрасту и весу (примерно половина)",
+                      "1 serving a day (20–25 g)" if age >= 12 else "a smaller serving matched to age and weight (about half)")
+            return _l(loc, f"✅ **Ha — {age} yoshda {kind} mumkin**, {dose}, ovqat bilan birga.", f"✅ **Да — в {age} лет {kind} можно**, {dose}, вместе с едой.",
+                      f"✅ **Yes — {kind} is fine at {age}**, {dose}, alongside regular meals.")
+        return _l(loc, f"ℹ️ {kind.capitalize()} **4 yoshdan** beriladi.", f"ℹ️ {kind.capitalize()} — **с 4 лет**.", f"ℹ️ {kind.capitalize()} is **from 4 years**.")
+    return ""
+
+
+def _health(seen: Seen, loc: str, age: int | None = None) -> Reply:  # noqa: C901 - one plain branch per condition
     conds = set(seen.health)
     parts = []
+    if "child" in conds and (direct := _age_answer(seen, loc, age)):
+        parts.append(direct)
     if "pregnant" in conds:
         parts.append(_l(loc, "Homiladorlik va emizish davrida sport qo'shimchalarini (ayniqsa pre-workout, yog' yoqiruvchi, yuqori kofeinli mahsulotlar) faqat shifokor ruxsati bilan qabul qiling.",
                         "При беременности и кормлении спортивные добавки (особенно предтрены, жиросжигатели и всё с высоким кофеином) — только с разрешения врача.",
@@ -266,13 +294,14 @@ def _health(seen: Seen, loc: str) -> Reply:  # noqa: C901 - one plain branch per
                         "При проблемах с сердцем или давлением **предтрены, кофеин и жиросжигатели не рекомендуются** — они повышают пульс и давление. Сначала проконсультируйтесь с кардиологом.",
                         "With heart or blood-pressure problems, **pre-workouts, caffeine and fat burners are not recommended** — they raise heart rate and blood pressure. Check with a cardiologist first."))
     if "child" in conds:
-        parts.append(_l(loc, "Bolalar va 18 yoshgacha o'smirlarga sport ozuqasi (pre-workout, kreatin, yog' yoqiruvchi) berilmaydi. Vitamin va omega-3 uchun **bolalar uchun mo'ljallangan** mahsulotni pediatr tavsiyasi bilan tanlang.",
-                        "Детям и подросткам до 18 лет спортивное питание (предтрены, креатин, жиросжигатели) не дают. Витамины и омега-3 — только **детские формы** и по совету педиатра.",
-                        "Children and teens under 18 shouldn't take sports supplements (pre-workouts, creatine, fat burners). For vitamins and omega-3, choose **kids' formulas** with a paediatrician's advice."))
+        # owner's rule (2026-12-06): protein and gainers from 4, creatine from 12, in an age-appropriate serving
+        parts.append(_l(loc, "👦 **Bolalar va o'smirlar uchun:** protein va gainer — **4 yoshdan**, kreatin — **12 yoshdan**, yoshi va vazniga mos porsiyada. Pre-workout, yog' yoqiruvchi va energetiklar — 18 yoshdan. Vitamin va omega-3 uchun **bolalar uchun mo'ljallangan** shakllarni tanlang.",
+                        "👦 **Детям и подросткам:** протеин и гейнер — **с 4 лет**, креатин — **с 12 лет**, порцией по возрасту и весу. Предтрены, жиросжигатели и энергетики — с 18 лет. Витамины и омега-3 — в **детских формах**.",
+                        "👦 **For children and teens:** protein and gainers **from 4 years**, creatine **from 12**, in a serving matched to age and weight. Pre-workouts, fat burners and energy drinks — from 18. For vitamins and omega-3, choose **kids' formulas**."))
     if "child" in conds and "protein" in seen.concepts:
-        parts.append(_l(loc, "**Protein** esa oddiy oziq-ovqat oqsili (sutdan): 14–17 yoshda ovqatdan oqsil yetmasa, kuniga 1 porsiya (20–25 g) ichish mumkin — ota-ona bilan kelishib. Asosiysi baribir oddiy ovqat: go'sht, tuxum, tvorog, dukkaklilar.",
-                        "**Протеин** — это обычный пищевой белок (из молока): в 14–17 лет, если белка из еды не хватает, можно 1 порцию (20–25 г) в день — по согласованию с родителями. Основа всё равно обычная еда: мясо, яйца, творог, бобовые.",
-                        "**Protein** is ordinary food protein (from milk): at 14–17, if food doesn't cover it, 1 serving (20–25 g) a day is fine — agreed with a parent. Regular food still comes first: meat, eggs, cottage cheese, beans."))
+        parts.append(_l(loc, "**Protein** — oddiy oziq-ovqat oqsili (sutdan). 12 yoshdan kuniga 1 porsiya (20–25 g), kichik yoshda porsiyani yoshi va vazniga mos kamaytiring. Ovqat bilan birga: go'sht, tuxum, tvorog, dukkaklilar.",
+                        "**Протеин** — обычный пищевой белок (из молока). С 12 лет — 1 порция (20–25 г) в день, детям младше порцию уменьшают по возрасту и весу. Вместе с обычной едой: мясо, яйца, творог, бобовые.",
+                        "**Protein** is ordinary food protein (from milk). From 12 — 1 serving (20–25 g) a day; for younger children reduce the serving to match age and weight. Alongside regular food: meat, eggs, cottage cheese, beans."))
     if "kidney" in conds:
         parts.append(_l(loc, "Buyrak yoki jigar kasalligida protein, kreatin va boshqa qo'shimchalarni faqat shifokor ruxsati bilan ichish mumkin.",
                         "При болезнях почек или печени протеин, креатин и другие добавки — только с разрешения врача.",
@@ -299,8 +328,13 @@ def _health(seen: Seen, loc: str) -> Reply:  # noqa: C901 - one plain branch per
         from apps.assistant.infrastructure.advisor import expert
 
         ids = [p["id"] for p in expert.kind_search("protein", loc, sub="isolate", limit=3)]
-    text = "⚠️ " + "\n\n".join(parts) + "\n\n" + _l(loc, "Sog'lom odamlar uchun xavfsiz variantlar haqida so'rasangiz, yordam beraman.",
-                                                    "Если нужно, подскажу безопасные варианты для здоровых людей.", "Happy to suggest safe options for healthy adults if you need.")
+    if conds == {"child"}:
+        # an age question is not a health warning: a straight answer and an offer to work out the serving
+        text = "\n\n".join(parts) + "\n\n" + _l(loc, "Yoshi va vaznini yozsangiz, aniq porsiyani hisoblab beraman.",
+                                                "Напишите возраст и вес — рассчитаю точную порцию.", "Tell me the age and weight and I'll work out the exact serving.")
+    else:
+        text = "⚠️ " + "\n\n".join(parts) + "\n\n" + _l(loc, "Sog'lom odamlar uchun xavfsiz variantlar haqida so'rasangiz, yordam beraman.",
+                                                        "Если нужно, подскажу безопасные варианты для здоровых людей.", "Happy to suggest safe options for healthy adults if you need.")
     if ids and "child" in conds:
         text += "\n\n" + _l(loc, "Bolalar uchun mo'ljallangan mahsulotlar:", "Детские продукты:", "Products made for kids:")
     elif ids:
@@ -496,9 +530,45 @@ def _price(seen: Seen, loc: str, query: str) -> Reply | None:
     return Reply(f"{head}\n{_lines(items, loc)}\n\n{tail}", [p["id"] for p in items], [_l(loc, "Arzonroq variant", "Вариант дешевле", "Cheaper option")], last="price")
 
 
-def _best(seen: Seen, loc: str) -> Reply | None:
+_GOAL_HEAD = {
+    "weight_loss": ("🔥 **Ozish uchun eng ko'p tanlanadiganlar** (protein to'qlik beradi va mushakni saqlaydi, L-karnitin — faol mashg'ulot bilan):",
+                    "🔥 **Для похудения чаще всего берут** (протеин даёт сытость и сохраняет мышцы, L-карнитин — вместе с активными тренировками):",
+                    "🔥 **Most chosen for fat loss** (protein keeps you full and protects muscle, L-carnitine — together with active training):"),
+    "muscle": ("💪 **Massa uchun eng ko'p tanlanadiganlar** (protein + kreatin — asos):", "💪 **Для массы чаще всего берут** (протеин + креатин — основа):",
+               "💪 **Most chosen for muscle gain** (protein + creatine — the core):"),
+    "endurance": ("🏃 **Chidamlilik uchun eng ko'p tanlanadiganlar:**", "🏃 **Для выносливости чаще всего берут:**", "🏃 **Most chosen for endurance:**"),
+    "health": ("🌿 **Salomatlik uchun eng ko'p tanlanadiganlar:**", "🌿 **Для здоровья чаще всего берут:**", "🌿 **Most chosen for health:**"),
+}
+
+
+def _best_for_goal(goal: str, loc: str) -> Reply | None:
+    """"ozish uchun eng yaxshi sport ozuqa": the goal's stack (reco.STACKS), the best seller of each kind -- not whatever
+    category the words "sport ozuqa" happen to hit (it was the sport multivitamins)."""
+    from apps.assistant.infrastructure.advisor import expert, reco
+
+    items, seen_ids = [], set()
+    for kind in reco.STACKS.get(goal, [])[:3]:
+        sub = "isolate" if (goal == "weight_loss" and kind == "protein") else None
+        cat = (sub and expert.category_id(kind, sub)) or expert.category_id(kind)
+        found = _search(loc=loc, limit=2, category=cat, sort="-popularity") if cat else _search(reco.QUERIES.get(kind, kind), loc, limit=2, sort="-popularity")
+        for p in found:
+            if p["id"] not in seen_ids:
+                items.append(p)
+                seen_ids.add(p["id"])
+    if not items:
+        return None
+    head = _l(loc, *_GOAL_HEAD[goal]) if goal in _GOAL_HEAD else _l(loc, "🏆 **Eng ko'p tanlanadiganlar:**", "🏆 **Самые популярные:**", "🏆 **Most popular:**")
+    tail = _l(loc, "Bo'yingiz, vazningiz va yoshingizni yozsangiz, shaxsiy tartib va dozani hisoblab beraman.",
+              "Напишите рост, вес и возраст — составлю личную схему и дозировки.", "Send your height, weight and age and I'll build your personal plan and doses.")
+    return Reply(f"{head}\n{_lines(items, loc)}\n\n{tail}", [p["id"] for p in items], [_l(loc, "Menga tanlab bering", "Подберите мне", "Pick one for me")], last="best")
+
+
+def _best(seen: Seen, loc: str, goal: str | None = None) -> Reply | None:
     from apps.assistant.infrastructure.advisor import reco
 
+    if goal and not seen.concepts and not seen.brands:
+        if (r := _best_for_goal(goal, loc)) is not None:
+            return r
     cat = seen.cats[0] if seen.cats else None
     brand = seen.brands[0] if seen.brands else None
     query = "" if (cat or brand) else (reco.QUERIES.get(seen.concepts[0], seen.concepts[0]) if seen.concepts else "")
@@ -589,10 +659,12 @@ def respond(meta: dict, text: str, loc: str) -> Reply | None:
     b = seen.both
     parsed = nlu.parse(text)
     body = nlu.body_facts(parsed.facts)
+    if not body.get("age") and (m := _AGE_RE.search(text.lower())):  # "10 yoshli bolamga", "ребёнку 8 лет"
+        body = {**body, "age": int(m.group(1))}
     if 0 < (body.get("age") or 99) < 18 and "child" not in seen.health:  # "16 yoshman, protein ichsam bo'ladimi?"
         seen.health.append("child")
     if seen.health and (seen.concepts or seen.cats or _has(b, CAN_I)):
-        return _health(seen, loc)
+        return _health(seen, loc, body.get("age") if 0 < (body.get("age") or 0) < 18 else None)
     if _has(b, CONTACT) and not seen.concepts:
         return _contacts(seen, loc)
     if _has(b, HOURS) and not seen.concepts and not seen.cats:
@@ -624,7 +696,7 @@ def respond(meta: dict, text: str, loc: str) -> Reply | None:
         if (r := _price(seen, loc, query)) is not None:
             return r
     if _has(b, BEST) and (seen.concepts or seen.cats or seen.brands or _has(b, BEST_ANY)) and parsed.intent != "usage" and not body:
-        if (r := _best(seen, loc)) is not None:
+        if (r := _best(seen, loc, parsed.goal)) is not None:
             return r
     if (_has(b, HAVE) or (len(seen.text.split()) <= 3 and (seen.cats or seen.brands) and not asks(text))) and parsed.intent not in ("usage",) and not body and not parsed.facts.get("sex"):  # "ayollar uchun protein bormi" gets the women note (engine)
         if (r := _listing(seen, loc)) is not None:

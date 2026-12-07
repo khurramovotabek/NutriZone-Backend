@@ -99,6 +99,31 @@ def _branch_place(text: str) -> str:
     return kb._place_in(text, get_store_info({}, "uz").get("branches", []))
 
 
+# place -> its storefront city page (nutrizone.uz/sport-ozuqalari/<slug>: branches, delivery price and time, best sellers);
+# a region goes to its centre. Must match the frontend's src/lib/city-pages.ts CITIES.
+CITY_PAGES = {
+    "Toshkent": "toshkent", "Andijon": "andijon", "Samarqand": "samarqand", "Chirchiq": "chirchiq", "Termiz": "termiz", "Surxondaryo": "termiz",
+    "Namangan": "namangan", "Farg'ona": "fargona", "Qo'qon": "qoqon", "Buxoro": "buxoro", "Navoiy": "navoiy", "Qarshi": "qarshi",
+    "Qashqadaryo": "qarshi", "Jizzax": "jizzax", "Guliston": "guliston", "Sirdaryo": "guliston", "Urganch": "urganch", "Xorazm": "urganch",
+    "Xiva": "urganch", "Nukus": "nukus", "Qoraqalpog'iston": "nukus",
+}
+
+
+def city_page_line(loc: str, place: str) -> str:
+    """"🔗 Namangan sahifasi: https://nutrizone.uz/sport-ozuqalari/namangan" -- or "" for a place without a page."""
+    from django.conf import settings
+
+    slug = CITY_PAGES.get(place)
+    if not slug:
+        return ""
+    site = (getattr(settings, "FRONTEND_URL", "") or "https://nutrizone.uz").rstrip("/")
+    prefix = "" if loc == "uz" else f"/{loc}"
+    url = f"{site}{prefix}/sport-ozuqalari/{slug}"
+    return _l(loc, f"🔗 {place} bo'yicha hammasi bir sahifada (filiallar, yetkazib berish narxi va muddati): {url}",
+              f"🔗 Всё по городу {place} на одной странице (магазины, цена и сроки доставки): {url}",
+              f"🔗 Everything for {place} on one page (stores, delivery price and time): {url}")
+
+
 def delivery_reply(text: str, loc: str, place: str) -> str:
     head = ""
     if place:
@@ -108,16 +133,30 @@ def delivery_reply(text: str, loc: str, place: str) -> str:
     if branch:
         body += "\n\n" + _l(loc, f"🏪 {branch}da filialimiz bor — o'zingiz olib ketsangiz bepul.", f"🏪 В городе {branch} есть наш магазин — самовывоз бесплатно.",
                             f"🏪 We have a store in {branch} — pickup is free.")
-    return head + body
+    link = city_page_line(loc, place) if place else ""
+    return head + body + (f"\n\n{link}" if link else "")
+
+
+# a region named by its name -> the town its branch would be in ("Surxondaryoda filial bormi" -- yes, in Termiz)
+REGION_CENTRE = {"Surxondaryo": "Termiz", "Qashqadaryo": "Qarshi", "Xorazm": "Urganch", "Sirdaryo": "Guliston", "Qoraqalpog'iston": "Nukus"}
 
 
 def stores_reply(text: str, loc: str) -> str:
     place = place_in(text)
+    centre = REGION_CENTRE.get(place)
+    if centre and _branch_place(centre):
+        text = f"{text} {centre}"  # the branch list below then shows the centre's branch
+        head = _l(loc, f"✅ Ha — {place}da, **{centre}** shahrida filialimiz bor:", f"✅ Да — в регионе {place} есть наш магазин в городе **{centre}**:",
+                  f"✅ Yes — in {place} we have a store in **{centre}**:")
+        link = city_page_line(loc, place)
+        return head + "\n\n" + kb.stores_text(loc, text) + (f"\n\n{link}" if link else "")
     if place and place != "Toshkent" and not _branch_place(text):
         # "Surxondaryoda filial bormi" -- say so plainly, then how they still get it
         return (_l(loc, f"😔 **{place}**da hozircha filialimiz yo'q — lekin u yerga yetkazib beramiz:", f"😔 В регионе **{place}** пока нет нашего магазина — но мы туда доставляем:",
-                   f"😔 We don't have a store in **{place}** yet — but we deliver there:") + "\n\n" + kb.delivery_text(loc))
-    return kb.stores_text(loc, text)
+                   f"😔 We don't have a store in **{place}** yet — but we deliver there:") + "\n\n" + kb.delivery_text(loc)
+                + (f"\n\n{link}" if (link := city_page_line(loc, place)) else ""))
+    link = city_page_line(loc, place) if place else ""
+    return kb.stores_text(loc, text) + (f"\n\n{link}" if link else "")
 
 
 # ---------------------------------------------------------------------------------------------- payment

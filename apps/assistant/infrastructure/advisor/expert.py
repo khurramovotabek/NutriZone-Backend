@@ -594,10 +594,11 @@ def personal_usage(concept: str, profile: dict, loc: str) -> str | None:
                   f"🥤 **Protein — your plan.** {you} you need **{need_lo}–{need_hi} g protein** a day. Ordinary food gives ~{round(w * FOOD_PROTEIN_G_PER_KG)} g; **{scoops} scoop(s)** (~{scoops * 25} g) cover the rest.\n"
                   f"⏰ {when}\n💧 Mix with 250–300 ml water (milk for mass). No need for more than 40 g protein at once.")
     if concept == "creatine":
-        if age and age < 18:
-            return _l(loc, "⚠️ 18 yoshgacha kreatin tavsiya etilmaydi — avval ovqat, uyqu va protein.", "⚠️ До 18 лет креатин не рекомендуется — сначала питание, сон и белок.",
-                      "⚠️ Creatine isn't recommended under 18 — food, sleep and protein first.")
-        g = 5 if w >= 80 else 3 if w < 60 else 4
+        if age and age < 12:  # owner's rule: creatine from 12, in an age-appropriate dose
+            return _l(loc, "ℹ️ Kreatin **12 yoshdan** beriladi. Hozircha protein (4 yoshdan, yoshga mos porsiyada), yaxshi ovqat va uyqu.",
+                      "ℹ️ Креатин — **с 12 лет**. Пока — протеин (с 4 лет, порцией по возрасту), хорошее питание и сон.",
+                      "ℹ️ Creatine is **from 12 years**. For now — protein (from 4, in an age-appropriate serving), good food and sleep.")
+        g = 3 if (age and age < 18) else 5 if w >= 80 else 3 if w < 60 else 4
         return _l(loc,
                   f"⚡ **Kreatin — shaxsiy tartib.** {you} — kuniga **{g} g** (≈1 choy qoshiq), **har kuni**, dam olish kunlari ham.\n"
                   f"⏰ Mashg'ulot kuni — mashg'ulotdan keyin protein yoki sharbat bilan; dam olish kuni — nonushta bilan. Vaqtdan ko'ra muntazamlik muhim.\n"

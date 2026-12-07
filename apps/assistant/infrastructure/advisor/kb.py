@@ -182,7 +182,9 @@ def payment_text(locale: str) -> str:
 
     # what checkout really accepts: enabled AND configured (registry status "active") -- never a switched-off method
     online = [str(s.spec.name) for s in registry.all_states() if s.status == "active" and s.spec.online]
-    cash = {"uz": "naqd pul (yetkazib berishda yoki do'konda)", "ru": "наличные (при доставке или в магазине)", "en": "cash (on delivery or in store)"}[locale]
+    # owner's rule: no "cash on delivery" / "transfer to a card" -- the operator gives the payment details when confirming
+    cash = {"uz": "operator buyurtmani tasdiqlash qo'ng'irog'ida aytgan usulda", "ru": "способом, который оператор назовёт при подтверждении заказа",
+            "en": "the way the operator tells you on the order confirmation call"}[locale]
     head = {"uz": "💳 **To'lov usullari**", "ru": "💳 **Способы оплаты**", "en": "💳 **Payment methods**"}[locale]
     items = ([", ".join(online)] if online else []) + [cash]
     coins = {"uz": "Shuningdek, to'plangan **NutriZone coin** bilan qisman to'lash mumkin.", "ru": "Также можно частично оплатить накопленными **NutriZone коинами**.", "en": "You can also pay part of the order with your **NutriZone coins**."}[locale]

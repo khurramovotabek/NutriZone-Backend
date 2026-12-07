@@ -19,7 +19,7 @@ INTENTS: dict[str, tuple[str, ...]] = {
     "thanks": ("rahmat", "raxmat", "tashakkur", "спасибо", "благодар", "thank", "thx", "рахмат"),
     "operator": ("operator", "sotuvchi", "konsultant", "maslahatchi bilan", "продавц", "продавец", "консультант", "менеджером", "odam bilan", "jonli", "менеджер", "оператор", "человек", "human", "agent", "support"),
     "faq_delivery": ("yetkaz", "qancha vaqtda keladi", "necha kunda keladi", "qachon yetib keladi", "как долго ид", "сколько дней ид", "how long does delivery", "how long does it take", "dostav", "kuryer", "kurer", "достав", "курьер", "delivery", "deliver", "shipping", "етказ"),
-    "faq_payment": ("to'lov", "tolov", "payme", "click", "uzum", "karta", "naqd", "оплат", "карт", "налич", "payment", "pay ", "card", "cash", "тўлов"),
+    "faq_payment": ("to'lov", "tolov", "payme", "click", "uzum", "karta", "naqd", "оплат", "карт", "налич", "payment", "pay ", "card", "cash", "тўлов", "to'lash", "tolash", "to'lay", "tolay", "to'lasa", "tolasa", "тўла"),
     "faq_stores": ("do'kon", "dokon", "filial", "manzil", "qayerda", "joylash", "адрес", "магазин", "филиал", "где наход", "store", "shop location", "address", "where are you", "дўкон"),
     "faq_brands": ("brendlar", "qaysi brend", "brendingiz", "бренды", "какие бренды", "brands", "which brand"),
     "faq_flavours": ("ta'mlar", "ta'mlari", "ta'mi bor", "qanday ta'm", "qaysi ta'm", "вкусы", "какие вкусы", "каком вкус", "flavours", "flavors", "which flavour", "which flavor"),

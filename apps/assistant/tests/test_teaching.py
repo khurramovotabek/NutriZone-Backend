@@ -96,7 +96,8 @@ class TestAnswers:
 
     def test_teen_protein_question_is_answered_safely(self):
         reply = answer({}, "16 yoshman protein ichsam bo'ladimi", "uz")[0]
-        assert "18 yoshgacha" in reply and "Protein" in reply and "bo'yingiz" not in reply
+        # owner's rule (2026-12-06): protein from 4 years, creatine from 12 -- a straight yes with the serving
+        assert "Ha — 16 yoshda protein" in reply and "18 yoshgacha" not in reply and "bo'yingiz" not in reply
 
     def test_bad_sleep_is_not_a_complaint(self):
         reply = answer({}, "uyqum yomon nima tavsiya qilasiz", "uz")[0]

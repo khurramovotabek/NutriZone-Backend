@@ -192,19 +192,19 @@ E = [
     ("faq", 50, "O'smirlar uchun sport ozuqasi",
      "16 yoshda protein ichsa bo'ladimi\no'smirlarga kreatin\nподростку протеин можно\nв 15 лет креатин\ncan teenagers take protein\nteen creatine",
      "o'smir, 14 yosh, 15 yosh, 16 yosh, 17 yosh, maktab, подросток, школьник, teen, teenager, 16 years",
-     "18 yoshgacha asos — **ovqat**: go'sht, tuxum, sut mahsulotlari, dukkaklilar, uglevod va yetarli kaloriya. O'sayotgan organizmga ko'p energiya kerak.\n\n"
-     "• **Protein kokteyl** — ovqatdan yetmasa, ota-ona bilan kelishib, me'yorida (kuniga 1 porsiya) mumkin; bu oddiy oziq-ovqat oqsili.\n"
-     "• **Kreatin** — 18 yoshgacha tavsiya etmaymiz (sportchi bo'lsa — faqat sport shifokori bilan).\n"
+     "O'sayotgan organizm uchun asos — **ovqat**: go'sht, tuxum, sut mahsulotlari, dukkaklilar, uglevod va yetarli kaloriya. O'sayotgan organizmga ko'p energiya kerak.\n\n"
+     "• **Protein va gainer** — 4 yoshdan mumkin, bu oddiy oziq-ovqat oqsili: o'smirlarga kuniga 1 porsiya, kichik yoshdagilarga porsiyani yoshi va vazniga mos kamaytirib bering.\n"
+     "• **Kreatin** — 12 yoshdan mumkin, yoshga mos dozada: o'smirlarga kuniga 3 g, kattalarga 3–5 g.\n"
      "• **Pre-workout, yog' yoqiruvchi, energetik, testosteron busterlar — mumkin emas.**\n\n"
      "Eng katta natija: to'g'ri texnika, muntazam mashg'ulot va 8–10 soat uyqu.",
-     "До 18 лет основа — **еда**: мясо, яйца, молочное, бобовые, углеводы и достаточно калорий. Растущему организму нужно много энергии.\n\n"
-     "• **Протеиновый коктейль** — если белка из еды не хватает, по согласованию с родителями и умеренно (1 порция в день); это обычный пищевой белок.\n"
-     "• **Креатин** — до 18 лет не рекомендуем (спортсменам — только со спортивным врачом).\n"
+     "Для растущего организма основа — **еда**: мясо, яйца, молочное, бобовые, углеводы и достаточно калорий. Растущему организму нужно много энергии.\n\n"
+     "• **Протеин и гейнер** — можно с 4 лет, это обычный пищевой белок: подросткам 1 порция в день, детям младше порцию уменьшают по возрасту и весу.\n"
+     "• **Креатин** — можно с 12 лет в дозировке по возрасту: подросткам 3 г в день, взрослым 3–5 г.\n"
      "• **Предтрены, жиросжигатели, энергетики, тестобустеры — нельзя.**\n\n"
      "Главный результат даёт правильная техника, регулярные тренировки и сон 8–10 часов.",
-     "Under 18 the base is **food**: meat, eggs, dairy, legumes, carbs and enough calories. A growing body needs lots of energy.\n\n"
-     "• **Protein shakes** — if food falls short, with parents' agreement and in moderation (1 serving a day); it's ordinary food protein.\n"
-     "• **Creatine** — we don't recommend it under 18 (young athletes only with a sports doctor).\n"
+     "For a growing body the base is **food**: meat, eggs, dairy, legumes, carbs and enough calories. A growing body needs lots of energy.\n\n"
+     "• **Protein and gainers** — from 4 years, it's ordinary food protein: 1 serving a day for teens, a smaller serving matched to age and weight for younger children.\n"
+     "• **Creatine** — from 12 years in an age-appropriate dose: 3 g a day for teens, 3–5 g for adults.\n"
      "• **Pre-workouts, fat burners, energy drinks, testosterone boosters — no.**\n\n"
      "The biggest results come from good technique, regular training and 8–10 hours of sleep."),
 

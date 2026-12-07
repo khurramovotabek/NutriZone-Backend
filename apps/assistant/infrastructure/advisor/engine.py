@@ -131,6 +131,9 @@ def _expert(meta: dict, p, text: str, loc: str, taught: list):  # noqa: C901 - o
     free = expert.free_of(text)  # "kofeinsiz pre-workout", "протеин без сахара есть?" -- a pick that honours it
     if other_health or seen.stores or p.intent in (() if free else ("usage",)) + ("faq_delivery", "faq_payment", "faq_order", "faq_returns", "operator"):
         return None
+    age = nlu.body_facts(p.facts).get("age") or (int(m.group(1)) if (m := brain._AGE_RE.search(text.lower())) else None)
+    if age and age < 18 and brain._has(seen.both, brain.CAN_I):
+        return None  # "16 yoshdaman kreatin ichsam bo'ladimi" asks if it's allowed at that age -- Brain answers by the owner's age rule
     kinds = [c for c in seen.concepts if not (free == "stim" and c == "caffeine")]  # "kofeinsiz" names caffeine only to rule it out
     concept, sub = expert.kind_of(text, p.concept)
     if issue and concept in (None, "protein", "gainer") and not seen.brands:
