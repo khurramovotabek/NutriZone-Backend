@@ -186,3 +186,9 @@ def test_best_for_a_goal_lists_the_goal_stack_not_a_random_shelf(shop):
     assert meta["last"] in ("best", "ask", "recommend")
     names = reply
     assert "Multivitamin" not in names.split("\n")[1] if meta["last"] == "best" else True
+
+
+def test_allowed_age_question_shows_that_kind_not_kids_vitamins(shop):
+    reply, ids, _c, _m = answer({}, "16 yoshdaman kreatin ichsam bo'ladimi", "uz")
+    creatines = {str(shop[k].id) for k in ("ostro_creatine", "cheap_creatine", "on_creatine")}
+    assert ids and set(map(str, ids)) <= creatines

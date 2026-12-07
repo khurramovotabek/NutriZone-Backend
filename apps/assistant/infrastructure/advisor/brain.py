@@ -283,8 +283,11 @@ def _age_answer(seen: Seen, loc: str, age: int | None) -> str:
 def _health(seen: Seen, loc: str, age: int | None = None) -> Reply:  # noqa: C901 - one plain branch per condition
     conds = set(seen.health)
     parts = []
+    allowed_kind = None
     if "child" in conds and (direct := _age_answer(seen, loc, age)):
         parts.append(direct)
+        if direct.startswith("✅"):  # allowed at this age: show that kind (creatine for a 16-year-old), not kids' vitamins
+            allowed_kind = "creatine" if "creatine" in seen.concepts else "gainer" if "gainer" in seen.concepts else "protein"
     if "pregnant" in conds:
         parts.append(_l(loc, "Homiladorlik va emizish davrida sport qo'shimchalarini (ayniqsa pre-workout, yog' yoqiruvchi, yuqori kofeinli mahsulotlar) faqat shifokor ruxsati bilan qabul qiling.",
                         "При беременности и кормлении спортивные добавки (особенно предтрены, жиросжигатели и всё с высоким кофеином) — только с разрешения врача.",
@@ -319,7 +322,13 @@ def _health(seen: Seen, loc: str, age: int | None = None) -> Reply:  # noqa: C90
                         "Если вы принимаете лекарства или есть аллергия — покажите состав продукта врачу.",
                         "If you take medication or have allergies, show the product's ingredients to your doctor first."))
     ids, chips = [], []
-    if "child" in conds:
+    if allowed_kind:
+        from apps.assistant.infrastructure.advisor import expert
+
+        cat = expert.category_id(allowed_kind)
+        found = _search(loc=loc, limit=3, category=cat, sort="-popularity") if cat else _search(allowed_kind, loc, limit=3, sort="-popularity")
+        ids = [p["id"] for p in found]
+    elif "child" in conds:
         idx = _index()["cats"]
         kids = [cid for name, cid in idx.items() if any(w in name for w in ("bolalar", "детск", "kids", "children"))]
         if kids:
@@ -335,7 +344,9 @@ def _health(seen: Seen, loc: str, age: int | None = None) -> Reply:  # noqa: C90
     else:
         text = "⚠️ " + "\n\n".join(parts) + "\n\n" + _l(loc, "Sog'lom odamlar uchun xavfsiz variantlar haqida so'rasangiz, yordam beraman.",
                                                         "Если нужно, подскажу безопасные варианты для здоровых людей.", "Happy to suggest safe options for healthy adults if you need.")
-    if ids and "child" in conds:
+    if ids and allowed_kind:
+        text += "\n\n" + _l(loc, "Eng ko'p tanlanadiganlar:", "Чаще всего берут:", "Most chosen:")
+    elif ids and "child" in conds:
         text += "\n\n" + _l(loc, "Bolalar uchun mo'ljallangan mahsulotlar:", "Детские продукты:", "Products made for kids:")
     elif ids:
         text += "\n\n" + _l(loc, "Shakari kam izolyatlar:", "Изоляты почти без сахара:", "Isolates with almost no sugar:")
