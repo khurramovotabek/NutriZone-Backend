@@ -847,7 +847,7 @@ def _with_stock(cards: list[dict]) -> list[dict]:
     return cards
 
 
-def _variant_summary(variant: orm.ProductVariant, locale: str, price_by_variant: dict, stock_by_variant: dict, stores_by_variant: dict | None = None) -> dict:
+def _variant_summary(variant: orm.ProductVariant, locale: str, price_by_variant: dict, stock_by_variant: dict, stores_by_variant: dict | None = None, online_by_variant: dict | None = None) -> dict:
     """Real, closed gap: the public variant payload carried no way to tell what a variant actually weighs, what it costs, whether it's in stock, or what it looks like -- a storefront could offer `product_variant_id` to Cart's AddItem but never render a real "2.27 kg, 620,000 UZS, in stock"-style selector. `media` is the real per-variant subset of `catalog.product_media` (its `variant` FK, previously write-only -- see UploadImage's new `variant_id` param). All prefetched/bulk-resolved by the caller so this adds no new queries per variant. `flavour` is the variant's own flavour (size x flavour families); `_resolve_flavour_switcher` covers legacy one-flavour-per-product data."""
     own_media = sorted(
         (m for m in variant.media.all() if m.media_role in ("primary", "gallery")),
@@ -881,6 +881,8 @@ def _variant_summary(variant: orm.ProductVariant, locale: str, price_by_variant:
         "stock_status": stock_info["status"],
         "stock_quantity": stock_info["quantity"],
         "store_availability": (stores_by_variant or {}).get(variant.id, []),
+        # the online shop's own stock (warehouse "NutriZone Online Market"): None when it holds no row for this variant
+        "online_availability": (online_by_variant or {}).get(variant.id),
     }
 
 
@@ -1033,7 +1035,10 @@ def _product_card(row: orm.Product, locale: str | None = None, include_variants:
         price_by_variant = bulk_variant_prices(variant_ids)
         stock_by_variant = _bulk_variant_stock_status(variant_ids)
         stores_by_variant = _bulk_variant_store_stock(variant_ids)
-        card["variants"] = [_variant_summary(v, effective_locale, price_by_variant, stock_by_variant, stores_by_variant) for v in active_variants]
+        from apps.stores.infrastructure.availability import online
+
+        online_by_variant = online(variant_ids)
+        card["variants"] = [_variant_summary(v, effective_locale, price_by_variant, stock_by_variant, stores_by_variant, online_by_variant) for v in active_variants]
     if include_details:
         # Real, closed gap: the public detail response exposed no
         # description, gallery, or specifications at all -- confirmed

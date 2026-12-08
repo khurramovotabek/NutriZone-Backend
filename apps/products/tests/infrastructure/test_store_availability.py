@@ -78,3 +78,22 @@ def test_variant_with_no_inventory_has_an_empty_list():
     result = _availability(slug)
     assert result["store_availability"] == []
     assert (result["stock_status"], result["stock_quantity"]) == ("out_of_stock", 0)
+
+
+def test_online_market_stock_is_its_own_field_not_a_branch():
+    """An item no branch carries still reads "in the Online Market, N" on the product page."""
+    slug, variant = _product_with_variant()
+    market = _store("NutriZone Online Market", kind="warehouse")
+    _stock(variant, market, 9, reserved=2)
+
+    result = _availability(slug)
+    assert result["store_availability"] == []
+    assert result["online_availability"] == {"name": "NutriZone Online Market", "available_quantity": 7}
+
+
+def test_online_availability_is_none_without_a_warehouse_row_and_ignores_closed_warehouses():
+    slug, variant = _product_with_variant()
+    _stock(variant, _store("Olmazor"), 3)
+    _stock(variant, _store("Old depot", status="inactive", kind="warehouse"), 50)
+
+    assert _availability(slug)["online_availability"] is None

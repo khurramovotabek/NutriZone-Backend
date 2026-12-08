@@ -9,6 +9,8 @@ customer sees is exactly what the warehouse and the POS see.
   * sellable(): units that can still be sold online per variant -- every active location (warehouses + branches),
     reserved units excluded. A variant with no stock row anywhere is "not tracked" (absent from the dict).
   * branches(): the active branches (never a warehouse) holding each variant, for "where can I buy it today".
+  * online(): what the online shop (the active warehouse, "NutriZone Online Market") still holds per variant -- shown
+    on the product page beside the branches, so an item no LifeSport branch carries reads "in the Online Market, N".
 """
 from __future__ import annotations
 
@@ -50,4 +52,18 @@ def branches(variant_ids) -> dict:
         })
     for entries in out.values():
         entries.sort(key=lambda e: (e["available_quantity"] <= 0, -e["available_quantity"], e["name"]))
+    return out
+
+
+def online(variant_ids) -> dict:
+    """{variant_id: {"name", "available_quantity"}} -- sellable units in the active warehouses (the online market),
+    summed; only variants with a warehouse stock row are present. The name is the warehouse's own (Dashboard)."""
+    if not variant_ids:
+        return {}
+    rows = _rows(variant_ids).filter(store__kind=StoreKind.WAREHOUSE).order_by("store__created_at").values_list(
+        "product_variant_id", "quantity", "reserved_quantity", "store__name")
+    out: dict = {}
+    for vid, qty, res, name in rows:
+        entry = out.setdefault(vid, {"name": name, "available_quantity": 0})
+        entry["available_quantity"] += max(qty - res, 0)
     return out
