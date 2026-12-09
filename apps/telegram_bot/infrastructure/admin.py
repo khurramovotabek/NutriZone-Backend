@@ -26,6 +26,9 @@ from apps.telegram_bot.infrastructure.telegram_html import CAPTION_LIMIT, to_pla
 STATUS_TONE = {"draft": "#64748b", "scheduled": "#7c3aed", "queued": "#f59e0b", "sending": "#0ea5e9", "sent": "#16a34a", "failed": "#dc2626"}
 
 
+_PANEL_CATALOGUE_KEY = "nz:tg:panel-catalogue:v1"
+
+
 def _default_channel() -> str:
     """@username from Sayt sozlamalari → Telegram kanal havolasi (https://t.me/<name>)."""
     try:
@@ -345,11 +348,22 @@ class ChannelAutoPostSettingsAdmin(PremiumFormMixin, admin.ModelAdmin):
 
     @staticmethod
     def _catalogue(obj):
-        """The whole catalogue's cards, read once per page view and shared by the panels below."""
+        """The whole catalogue's cards for the preview panels: read once per page view and kept 5 minutes (building it
+        for every published product made this page take ~5 s). The runner itself always reads a fresh catalogue()."""
         if not hasattr(obj, "_nz_catalogue"):
+            from types import SimpleNamespace
+
+            from django.core.cache import cache
+
             from apps.telegram_bot.infrastructure.daily_posts import catalogue
 
-            obj._nz_catalogue = catalogue()
+            cached = cache.get(_PANEL_CATALOGUE_KEY)
+            if cached is None:
+                products, cards = catalogue()
+                cached = ([(p.id, p.created_at) for p in products], cards)
+                cache.set(_PANEL_CATALOGUE_KEY, cached, 300)
+            # candidates() needs only each product's id and created_at
+            obj._nz_catalogue = ([SimpleNamespace(id=pid, created_at=at) for pid, at in cached[0]], cached[1])
         return obj._nz_catalogue
 
     @admin.display(description="")
@@ -407,7 +421,7 @@ class ChannelAutoPostSettingsAdmin(PremiumFormMixin, admin.ModelAdmin):
         from apps.telegram_bot.infrastructure.channel_autopost import caption, candidates
 
         try:
-            events = candidates(obj, self._catalogue(obj))[:5]
+            events = candidates(obj, self._catalogue(obj), touch_flags=False)[:5]
         except Exception as exc:  # noqa: BLE001
             return format_html('<p class="nzi-none">Hisoblab bo\'lmadi: {}</p>', exc)
         if not events:

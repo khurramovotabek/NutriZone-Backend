@@ -77,9 +77,11 @@ def _channel(settings_row) -> str:
     return _default_channel()
 
 
-def candidates(settings_row, cat: tuple[list, list[dict]] | None = None) -> list[tuple[str, dict, str]]:
+def candidates(settings_row, cat: tuple[list, list[dict]] | None = None, *, touch_flags: bool = True) -> list[tuple[str, dict, str]]:
     """(kind, card, dedupe_key) for every event not posted yet. Also refreshes the stock flags.
-    `cat`: a daily_posts.catalogue() already read in this request."""
+    `cat`: a daily_posts.catalogue() already read in this request.
+    touch_flags=False (the Dashboard preview): read-only -- the panel used to flip the flags itself, so a product back
+    in stock was "seen" by whoever opened the page and the runner never posted its "Yana sotuvda"."""
     from apps.telegram_bot.infrastructure.daily_posts import catalogue
     from apps.telegram_bot.infrastructure.models import ProductStockFlag, TelegramPost
 
@@ -97,11 +99,13 @@ def candidates(settings_row, cat: tuple[list, list[dict]] | None = None) -> list
         in_stock = card.get("stock_status") == "in_stock"
         flag = flags.get(str(p.id))
         if flag is None:
-            ProductStockFlag.objects.create(product_id=p.id, in_stock=in_stock)  # first sight: remember, don't post
+            if touch_flags:
+                ProductStockFlag.objects.create(product_id=p.id, in_stock=in_stock)  # first sight: remember, don't post
         elif flag.in_stock != in_stock:
             if in_stock and settings_row.restock:
                 out.append(("restock", card, f"restock:{p.id}:{timezone.now():%Y%m%d}"))
-            ProductStockFlag.objects.filter(pk=p.id).update(in_stock=in_stock, changed_at=timezone.now())
+            if touch_flags:
+                ProductStockFlag.objects.filter(pk=p.id).update(in_stock=in_stock, changed_at=timezone.now())
         if not in_stock:
             continue
         if settings_row.new_products and settings_row.enabled_at and p.created_at >= settings_row.enabled_at:

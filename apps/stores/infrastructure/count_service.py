@@ -69,10 +69,14 @@ def cost_info(variant_ids) -> dict:
             out.setdefault(vid, (cost, COST_CATALOG))
     missing = [v for v in ids if v not in out]
     if missing:
-        infos = stock.variant_infos(missing)
+        # only the selling price is needed here -- not variant_infos' names, photos and flavour labels (a
+        # third of the Ombor hisobotlari / Analitika load time on a full catalogue)
+        from apps.products.infrastructure.selectors import bulk_variant_prices
+
+        prices = bulk_variant_prices(missing)
         for v in missing:
-            info = infos.get(v)
-            out[v] = (info.price, COST_PRICE) if info and info.price is not None else (Decimal(0), None)
+            price = prices.get(v)
+            out[v] = (Decimal(price["amount"]), COST_PRICE) if price and price.get("amount") is not None else (Decimal(0), None)
     return out
 
 

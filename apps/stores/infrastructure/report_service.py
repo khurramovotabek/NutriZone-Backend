@@ -97,11 +97,11 @@ def build(store_ids=None, days: int = 30) -> dict:
     if store_ids is None:
         flow_q = flow_q.exclude(movement_type__in=(T.TRANSFER_IN, T.TRANSFER_OUT))  # internal moves net to zero across locations
     flow_in, flow_out = {}, {}
-    for r in flow_q.values("movement_type", "product_variant_id").annotate(pos=Sum("quantity", filter=Q(quantity__gt=0)), neg=Sum("quantity", filter=Q(quantity__lt=0))):
-        cost = costs.get(r["product_variant_id"])
-        if cost is None:
-            cost = cost_map([r["product_variant_id"]]).get(r["product_variant_id"]) or Decimal(0)
-            costs[r["product_variant_id"]] = cost
+    flow_rows = list(flow_q.values("movement_type", "product_variant_id").annotate(pos=Sum("quantity", filter=Q(quantity__gt=0)), neg=Sum("quantity", filter=Q(quantity__lt=0))))
+    # variants that moved but hold no stock and sold nothing: one cost lookup for all of them (was one per variant)
+    costs.update(cost_map({r["product_variant_id"] for r in flow_rows} - set(costs)))
+    for r in flow_rows:
+        cost = costs.get(r["product_variant_id"]) or Decimal(0)
         for bucket, units in ((flow_in, r["pos"] or 0), (flow_out, -(r["neg"] or 0))):
             if units:
                 b = bucket.setdefault(r["movement_type"], {"units": 0, "value": Decimal(0)})

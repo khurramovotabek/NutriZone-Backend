@@ -75,6 +75,27 @@ def test_settings_page_renders(admin_client):
     assert r.status_code == 200 and "Kanal jadvali" in r.content.decode() and "Hodisa avtopostlari" in r.content.decode()
 
 
+def test_opening_the_settings_page_does_not_swallow_a_restock(admin_client):
+    """The page's "Navbatdagi avtopostlar" preview used to flip the stock flags itself: a product back in stock was
+    marked as seen by whoever opened the Dashboard, and the runner then never posted its "Yana sotuvda"."""
+    from django.core.cache import cache
+
+    from apps.telegram_bot.infrastructure.admin import _PANEL_CATALOGUE_KEY
+
+    _settings(max_per_run=10, new_products=False, discounts=False)
+    product, _v = _product("Back Whey")
+    ProductStockFlag.objects.create(product_id=product.id, in_stock=False)
+    cache.delete(_PANEL_CATALOGUE_KEY)
+    with patch("apps.products.infrastructure.selectors._cards_with_price_and_rating", side_effect=_in_stock_cards), \
+            patch("apps.telegram_bot.infrastructure.posts.queue"):
+        page = admin_client.get("/django-admin/telegram_bot/channelautopostsettings/", follow=True)
+        assert page.status_code == 200 and "Yana sotuvda" in page.content.decode()  # previewed ...
+        assert ProductStockFlag.objects.get(pk=product.id).in_stock is False  # ... but not consumed
+        assert channel_autopost.run(NOON)["queued"] == 1
+    assert TelegramPost.objects.filter(source="restock", product_id=product.id).exists()
+    cache.delete(_PANEL_CATALOGUE_KEY)
+
+
 # --- calm channel (2026-12-02): daily cap, spacing, digest, silence ---------------------------------------------------
 
 def _in_stock_cards(products, locale):
