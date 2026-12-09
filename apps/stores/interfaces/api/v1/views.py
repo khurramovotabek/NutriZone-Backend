@@ -143,6 +143,8 @@ class StoreListView(APIView):
                         nearby.append(store)
                 stores = sorted(nearby, key=lambda s: distances[s.id])
 
+        # "open now" among the stores this search covers (city / district / near me), so it never exceeds their count
+        open_now_count = sum(1 for s in stores if s.is_open_now())
         if request.GET.get("open_now", "").lower() == "true":
             stores = [s for s in stores if s.is_open_now()]
 
@@ -154,7 +156,7 @@ class StoreListView(APIView):
         # facets for the filter chips -- every public store, not just this page
         public = Store.objects.exclude(status=StoreStatus.INACTIVE).filter(kind="store")
         response.data["cities"] = sorted({c for c in public.values_list("city", flat=True) if c})
-        response.data["open_now_count"] = sum(1 for st in public if st.is_open_now())
+        response.data["open_now_count"] = open_now_count
         return response
 
 

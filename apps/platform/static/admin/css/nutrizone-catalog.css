@@ -129,6 +129,8 @@ body:has(.nzc-toolbar) #result_list tbody tr.selected > * { background: color-mi
   .nzc-filter { flex: 1 1 calc(50% - 6px); min-width: 0; } .nzc-filter select { max-width: none; width: 100%; min-width: 0; }
   .nzc-object-tools { width: 100%; } .nzc-object-tools .object-tools, .nzc-object-tools ul { width: 100%; }
   .nzc-object-tools li { flex: 1 1 100%; min-width: 0; } .nzc-object-tools .btn, .nzc-object-tools a { width: 100%; justify-content: center; }
+  /* a long label (the variants page) wrapped past the 390 px phone edge: let it take a second line inside the button */
+  .nzc-object-tools .btn, .nzc-object-tools a { min-width: 0; height: auto !important; min-height: 42px; white-space: normal !important; text-align: center; line-height: 1.25; padding-block: 8px !important; }
 
   /* each row becomes a card: [✓] [photo] name … then the other columns as "LABEL value" pairs, two per line */
   body:has(.nzc-toolbar) #changelist .results { overflow: visible !important; }
