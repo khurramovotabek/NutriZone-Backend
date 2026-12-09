@@ -1038,6 +1038,7 @@ LOW_STOCK = 5  # "running low" threshold (units available)
 
 
 STOCK_PAGE = 150
+MATRIX_PAGE = 100
 
 
 def stock_view(request):
@@ -1082,7 +1083,9 @@ def stock_view(request):
         missing = _missing_here(current, q)
         ctx["missing"] = missing
     rows = _stock_rows(current, q=q, limit=3000) if current else []
-    costs = cost_map([uuid.UUID(r["variant_id"]) for r in rows])
+    row_ids = {uuid.UUID(r["variant_id"]) for r in rows}
+    costs = {v: costs_all[v] for v in row_ids if v in costs_all}  # already priced for the location cards above
+    costs.update(cost_map(row_ids - set(costs)))
     last_moves = dict(StockMovement.objects.filter(store=current, product_variant_id__in=[r["variant_id"] for r in rows]).values_list("product_variant_id").annotate(m=Max("created_at"))) if current else {}
     from apps.stores.infrastructure.models import ReorderRule
 
@@ -1331,7 +1334,18 @@ def _matrix_view(request, ctx: dict, locations: list, q: str):
         "skus": len(matrix), "units": sum(m["total"] for m in matrix),
         "gaps": sum(1 for m in matrix if m["out_in"] and m["total"] > 0), "nowhere": sum(1 for m in matrix if m["total"] <= 0),
     }
-    return render(request, "admin/wms/stock.html", {**ctx, "matrix": matrix, "foot": foot, "scope": scope, "gap": gap, "msum": summary})
+    # summary and footer cover every product; the table shows one page -- the whole catalogue x every location was
+    # tens of thousands of cells in one response (18 s on prod)
+    pages = max(1, -(-len(matrix) // MATRIX_PAGE))
+    try:
+        page = min(max(1, int(request.GET.get("page") or 1)), pages)
+    except ValueError:
+        page = 1
+    keep = request.GET.copy()
+    keep.pop("page", None)
+    pager = {"page": page, "pages": pages, "qs": keep.urlencode(), "prev": page - 1 if page > 1 else None, "next": page + 1 if page < pages else None}
+    matrix = matrix[(page - 1) * MATRIX_PAGE:page * MATRIX_PAGE]
+    return render(request, "admin/wms/stock.html", {**ctx, "matrix": matrix, "foot": foot, "scope": scope, "gap": gap, "msum": summary, "pager": pager})
 
 
 def stock_product_view(request, variant_id):

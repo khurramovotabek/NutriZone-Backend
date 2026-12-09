@@ -47,6 +47,24 @@ class TestMatrixAndMissing:
         assert nowhere.sku in gap_none and held.sku not in gap_none
         assert boss.get("/django-admin/wms/stock/?view=matrix&scope=all&export=xlsx").status_code == 200
 
+    def test_matrix_shows_one_page_but_totals_cover_every_product(self, monkeypatch):
+        from apps.stores.infrastructure import warehouse_admin
+
+        monkeypatch.setattr(warehouse_admin, "MATRIX_PAGE", 2)
+        wh = _store("warehouse", "WH")
+        variants = [_variant() for _ in range(5)]
+        for v in variants:
+            _put(wh, v, 3)
+        boss = _client(superuser=True)
+        first = boss.get("/django-admin/wms/stock/?view=matrix")
+        assert first.context["msum"]["skus"] == 5 and first.context["msum"]["units"] == 15  # the whole matrix
+        assert len(first.context["matrix"]) == 2 and first.context["pager"]["pages"] == 3
+        assert "data-nz-more" in first.content.decode()
+        last = boss.get("/django-admin/wms/stock/?view=matrix&page=3")
+        assert len(last.context["matrix"]) == 1 and last.context["pager"]["next"] is None
+        shown = {m["info"].sku for p in (1, 2, 3) for m in boss.get(f"/django-admin/wms/stock/?view=matrix&page={p}").context["matrix"]}
+        assert shown == {v.sku for v in variants}
+
     def test_missing_here_offers_a_transfer_from_where_it_is(self):
         wh, shop = _store("warehouse", "WH"), _store()
         v = _variant()

@@ -59,12 +59,20 @@
     <table>
       <thead><tr><th class="nzs-sticky">{% translate "Mahsulot" %}</th>{% for s in locations %}<th><span class="nzs-loc-h"><i class="wms-dot" style="background:{{ s.color|default:'#94a3b8' }}"></i> {{ s.name }}</span><small>{% if s.kind == 'warehouse' %}{% translate "Sklad" %}{% else %}{% translate "Filial" %}{% endif %}</small></th>{% endfor %}<th>{% translate "Jami" %}</th></tr></thead>
       <tbody>{% for m in matrix %}<tr>
-        <td class="nzs-sticky"><a class="nzs-prod" href="{% url 'admin:nz_wms_stock_product' m.info.id %}">{% if m.info.image_url %}<img src="{{ m.info.image_url }}" alt="">{% else %}<span class="ph"><i class="fas fa-box" aria-hidden="true"></i></span>{% endif %}<span><b>{{ m.info.name }}</b><small>{{ m.info.sku }}{% if m.info.size %} · {{ m.info.size }}{% endif %} · {{ m.covered }}/{{ locations|length }} {% translate "joyda" %}</small></span></a></td>
+        <td class="nzs-sticky"><a class="nzs-prod" href="{% url 'admin:nz_wms_stock_product' m.info.id %}">{% if m.info.image_url %}<img src="{{ m.info.image_url }}" alt="" loading="lazy">{% else %}<span class="ph"><i class="fas fa-box" aria-hidden="true"></i></span>{% endif %}<span><b>{{ m.info.name }}</b><small>{{ m.info.sku }}{% if m.info.size %} · {{ m.info.size }}{% endif %} · {{ m.covered }}/{{ locations|length }} {% translate "joyda" %}</small></span></a></td>
         {% for c in m.cells %}<td class="nzs-cell {{ c.tone }}" title="{{ c.store.name }}: {{ c.v }} {% translate 'mavjud' %}{% if c.res %}, {{ c.res }} {% translate 'band' %}{% endif %}{% if c.min is not None %} · min {{ c.min }}{% endif %}"><b>{{ c.v }}</b>{% if c.res %}<small>+{{ c.res }} {% translate "band" %}</small>{% endif %}</td>{% endfor %}
         <td class="nzs-total"><b>{{ m.total }}</b></td></tr>{% endfor %}</tbody>
       <tfoot><tr><th class="nzs-sticky">{% translate "Jami" %}</th>{% for f in foot %}<th><b>{{ f.units }}</b><small>{{ f.skus }} {% translate "tur" %}{% if f.out %} · {{ f.out }} {% translate "yo'q" %}{% endif %}</small></th>{% endfor %}<th><b>{{ msum.units }}</b></th></tr></tfoot>
     </table>
     </div>
+    {% if pager.pages > 1 %}
+    <nav class="wx-pager" aria-label="Sahifalar" data-nz-pager data-nz-rows=".nzs-matrix tbody" style="flex-wrap:wrap;display:flex;align-items:center;justify-content:center;gap:12px;padding:14px 0 4px">
+      {% if pager.next %}<a class="nz-pager-more" href="?{{ pager.qs }}&amp;page={{ pager.next }}" data-nz-more><i class="fas fa-angles-down" aria-hidden="true"></i> {% translate "Yana ko'rsatish" %}</a>{% endif %}
+      {% if pager.prev %}<a class="nzp-btn nzp-btn-ghost nzp-btn-sm" href="?{{ pager.qs }}&amp;page={{ pager.prev }}"><i class="fas fa-chevron-left" aria-hidden="true"></i> {% translate "Previous" %}</a>{% endif %}
+      <small>{{ pager.page }} / {{ pager.pages }}</small>
+      {% if pager.next %}<a class="nzp-btn nzp-btn-ghost nzp-btn-sm" href="?{{ pager.qs }}&amp;page={{ pager.next }}">{% translate "Next" %} <i class="fas fa-chevron-right" aria-hidden="true"></i></a>{% endif %}
+    </nav>
+    {% endif %}
     {% else %}<div class="nzp-empty"><span class="nzp-empty-icon" style="--c:#10b981"><i class="fas fa-check" aria-hidden="true"></i></span><h3>{% if gap %}{% translate "Bunday mahsulot yo'q" %}{% else %}{% translate "Nothing found" %}{% endif %}</h3></div>{% endif %}
   </section>
 
