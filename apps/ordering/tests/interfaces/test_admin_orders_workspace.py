@@ -220,3 +220,28 @@ class TestCrossWorkspaceRegression:
     def test_commerce_products_still_renders(self, staff_client):
         response = staff_client.get("/django-admin/products/product/")
         assert response.status_code == 200
+
+
+def test_order_list_thumbnail_is_the_ordered_variants_own_photo(staff_client):
+    """The list shows the ordered flavour/size's photo -- not a label shot that merely sorts first, nor a sibling's."""
+    from apps.products.infrastructure import models as p_models
+
+    product = p_models.Product.objects.create(id=uuid.uuid4(), status="published")
+    ordered = p_models.ProductVariant.objects.create(id=uuid.uuid4(), product=product, sku=f"SKU-{uuid.uuid4().hex[:8]}", is_default=True)
+    sibling = p_models.ProductVariant.objects.create(id=uuid.uuid4(), product=product, sku=f"SKU-{uuid.uuid4().hex[:8]}")
+    p_models.ProductMedia.objects.create(id=uuid.uuid4(), product=product, storage_path="image/t/label.jpg", media_role="nutrition_label", sort_order=0)
+    p_models.ProductMedia.objects.create(id=uuid.uuid4(), product=product, storage_path="image/t/family.jpg", media_role="primary", sort_order=1)
+    p_models.ProductMedia.objects.create(id=uuid.uuid4(), product=product, variant_id=sibling.id, storage_path="image/t/sibling.jpg", media_role="primary", sort_order=0)
+    p_models.ProductMedia.objects.create(id=uuid.uuid4(), product=product, variant_id=ordered.id, storage_path="image/t/ordered.jpg", media_role="primary", sort_order=2)
+    line = make_line_item(product_variant_id=ordered.id, unit_price=Money(amount=Decimal("50000.00"), currency="UZS"))
+    order = Order(
+        id=uuid.uuid4(), order_number=OrderNumber(_next_order_number()), customer_id=uuid.uuid4(), cart_id=uuid.uuid4(),
+        shipping_address=make_address(), billing_address=make_address(), currency="UZS", channel=OrderChannel.WEB,
+        status=OrderStatus.PENDING_PAYMENT, lines={line.id: line}, placed_at=datetime.utcnow(),
+    )
+    ordering_composition.build_order_repository().save(order)
+
+    html = staff_client.get("/django-admin/ordering/ordermodel/").content.decode()
+
+    assert 'src="/media/image/t/ordered.jpg"' in html
+    assert "label.jpg" not in html and "sibling.jpg" not in html

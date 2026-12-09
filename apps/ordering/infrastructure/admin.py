@@ -572,16 +572,18 @@ class OrderAdmin(ExcelExportMixin, admin.ModelAdmin):
         return super().changelist_view(request, {**(extra_context or {}), "nzc": nzc, "order_tabs": tabs, "title": _("Buyurtmalar")})
 
     def get_changelist_instance(self, request):
-        """One bulk lookup per page: product thumbnails for every line shown (never a query per row)."""
+        """
+        One bulk lookup per page: a thumbnail for every line shown (never a query per row). The ordered flavour/size's
+        own photo first, else the family's main photo -- the same rule as the order desk and the Telegram orders card,
+        never a nutrition label, document or video that merely sorts first.
+        """
         cl = super().get_changelist_instance(request)
-        from apps.products.infrastructure.models import ProductMedia, ProductVariant
+        from apps.products.infrastructure.models import ProductVariant
+        from apps.stores.infrastructure.stock_service import variant_image_urls
 
         vids = {line.product_variant_id for o in cl.result_list for line in o.lines.all()}
-        product_of = dict(ProductVariant.all_objects.filter(id__in=vids).values_list("id", "product_id"))
-        thumbs = {}
-        for m in ProductMedia.objects.filter(product_id__in=set(product_of.values())).order_by("sort_order").values("product_id", "storage_path", "thumbnail_paths"):
-            thumbs.setdefault(m["product_id"], (m["thumbnail_paths"] or {}).get("small") or m["storage_path"])
-        self._thumbs = {vid: thumbs.get(pid) for vid, pid in product_of.items()}
+        variants = ProductVariant.all_objects.filter(id__in=vids).only("id", "product_id")
+        self._thumbs = {vid: url.removeprefix("/media/") for vid, url in variant_image_urls(variants, size="small").items()}
         return cl
 
     @admin.display(description=_("Buyurtma"), ordering="order_number")
