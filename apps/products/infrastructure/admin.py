@@ -15,7 +15,8 @@ from decimal import Decimal
 from django import forms
 from django.conf import settings
 from django.contrib import admin, messages
-from django.db.models import Prefetch
+from django.core.exceptions import ValidationError
+from django.db.models import Prefetch, Q
 from django.utils.html import format_html, mark_safe
 from django.utils.translation import gettext_lazy as _
 
@@ -135,7 +136,7 @@ class ProductVariantAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        entry = _default_price_entry_for(self.instance.id) if self.instance and self.instance.pk else None
+        entry = _default_price_entry_for(self.instance.id) if self.instance is not None and not self.instance._state.adding else None
         if entry is not None:
             self.fields["base_cost_price"].initial = entry.cost_price_amount
             self.fields["price"].initial = entry.base_price_amount
@@ -313,6 +314,48 @@ def _get_or_create_default_price_list():
 _PRICE_LOOKUP = contextvars.ContextVar("nz_price_lookup", default=None)
 
 
+def _variant_memo(product_id) -> dict:
+    """Bulk-read what each variant row of one product page shows: price entry, active extra-code count, sellable stock."""
+    from django.db.models import Count
+
+    from apps.pricing.infrastructure.models import PriceListEntryModel
+    from apps.stores.infrastructure.availability import sellable
+
+    memo: dict = {"_list": _default_price_list()}
+    try:
+        ids = list(orm.ProductVariant.objects.filter(product_id=product_id).values_list("id", flat=True)) if product_id else []
+    except (ValueError, TypeError, ValidationError):
+        ids = []
+    if not ids:
+        return memo
+    entries = {}
+    if memo["_list"] is not None:
+        entries = {e.product_variant_id: e for e in PriceListEntryModel.objects.filter(price_list=memo["_list"], product_variant_id__in=ids)}
+    for vid in ids:
+        memo[vid] = entries.get(vid)
+    codes = dict(orm.ProductVariant.objects.filter(id__in=ids).annotate(n=Count("extra_barcodes", filter=Q(extra_barcodes__is_active=True))).values_list("id", "n"))
+    memo["_codes"] = codes
+    memo["_stock"] = sellable(ids)
+    memo["_ids"] = set(ids)
+    return memo
+
+
+def _memo_fact(kind: str, variant_id):
+    """A bulk-read value for one variant of the product page being rendered, or None when there is no memo for it."""
+    memo = _PRICE_LOOKUP.get()
+    if memo is None or variant_id not in memo.get("_ids", ()):
+        return None
+    return memo[kind].get(variant_id, 0)
+
+
+def _static_choices(field):
+    """Materialise a ModelChoiceField's options once: every inline form deep-copies the field, and a live queryset
+    would otherwise be re-run for each variant row's <select>. Validation still goes through the field's queryset."""
+    if field is not None and hasattr(field, "queryset"):
+        field.choices = list(field.choices)
+    return field
+
+
 def _default_price_entry_for(variant_id):
     memo = _PRICE_LOOKUP.get()
     if memo is not None and variant_id in memo:
@@ -421,23 +464,27 @@ class ProductVariantInline(admin.TabularInline):
     @admin.display(description="Qoldiq")
     def wms_stock(self, obj) -> str:
         """Sellable units across active locations (on hand − reserved), linking to where they are."""
-        if not obj or not obj.pk:
+        if not obj or obj._state.adding:
             return "—"
         from django.urls import reverse
 
         from apps.stores.infrastructure.availability import sellable
 
-        units = sellable([obj.pk]).get(obj.pk)
+        units = _memo_fact("_stock", obj.pk)
+        if units is None:
+            units = sellable([obj.pk]).get(obj.pk)
         return format_html('<a href="{}" title="Qayerda va qancha bor">{} <small>dona</small></a>', reverse("admin:nz_wms_stock_product", args=[obj.pk]), units if units is not None else 0)
 
     @admin.display(description="Partiya kodlari")
     def extra_codes(self, obj) -> str:
         """Extra (batch) barcodes live on the variant's own page -- one click away from here."""
-        if not obj or not obj.pk:
+        if not obj or obj._state.adding:
             return mark_safe('<span style="opacity:.6">saqlangandan keyin</span>')
         from django.urls import reverse
 
-        n = obj.extra_barcodes.filter(is_active=True).count()
+        n = _memo_fact("_codes", obj.pk)
+        if n is None:
+            n = obj.extra_barcodes.filter(is_active=True).count()
         url = reverse("admin:products_productvariant_change", args=[obj.pk]) + "#extra_barcodes-group"
         return format_html('<a href="{}" class="nzc-pill" style="--t:#0d9488;text-decoration:none"><i class="fas fa-barcode"></i> {}</a>', url, f"+{n} ta" if n else "Qo'shish")
 
@@ -446,11 +493,12 @@ class ProductVariantInline(admin.TabularInline):
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "package":
-            return _package_formfield(db_field, request, **kwargs)
+            return _static_choices(_package_formfield(db_field, request, **kwargs))
         if db_field.name == "flavour":
             # each variant is one size x one flavour; "Ta'msiz" for unflavoured goods (shakers, capsules...)
             kwargs["queryset"] = orm.Flavour.objects.filter(is_active=True).prefetch_related("translations").order_by("sort_order", "slug")
             kwargs["empty_label"] = "Ta'msiz"
+            return _static_choices(super().formfield_for_foreignkey(db_field, request, **kwargs))
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
@@ -837,9 +885,14 @@ class SmartSearchAdminMixin:
 @admin.register(orm.Product)
 class ProductAdmin(SmartSearchAdminMixin, ExcelExportMixin, CatalogFormMixin, CatalogAnalyticsMixin, admin.ModelAdmin):
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
-        token = _PRICE_LOOKUP.set({})  # see _default_price_entry_for
+        # Inline forms are built while the TemplateResponse renders, i.e. after this method returns -- so the page is
+        # rendered here, inside the memo, and every variant's price / extra-code count / stock is read in one query each.
+        token = _PRICE_LOOKUP.set(_variant_memo(object_id))  # see _default_price_entry_for
         try:
-            return super().changeform_view(request, object_id, form_url, extra_context)
+            response = super().changeform_view(request, object_id, form_url, extra_context)
+            if hasattr(response, "render") and not getattr(response, "is_rendered", True):
+                response.render()
+            return response
         finally:
             _PRICE_LOOKUP.reset(token)
 
