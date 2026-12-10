@@ -384,7 +384,46 @@ PACKAGE_ICONS = {
 }
 
 
-class PackagePickerSelect(forms.Select):
+def _attrs_html(attrs) -> str:
+    """Django's widgets/attrs.html in Python: True -> bare name, False -> left out, anything else -> name="value"."""
+    out = []
+    for name, value in attrs.items():
+        if value is False:
+            continue
+        out.append(format_html(" {}", name) if value is True else format_html(' {}="{}"', name, str(value)))
+    return "".join(out)
+
+
+class FastSelect(forms.Select):
+    """
+    Same markup as forms.Select, built in Python. The product page has ~3 000 <option>s (a flavour list per variant
+    row, packages, media rows); rendering each through Django's option template was most of its 3-4 s on prod.
+    """
+
+    def render(self, name, value, attrs=None, renderer=None):
+        widget = self.get_context(name, value, attrs)["widget"]
+        parts = [format_html('<select name="{}"{}>', widget["name"], mark_safe(_attrs_html(widget["attrs"])))]
+        for group_name, options, _index in widget["optgroups"]:
+            if group_name:
+                parts.append(format_html('\n  <optgroup label="{}">', group_name))
+            for option in options:
+                parts.append(format_html('\n  <option value="{}"{}>{}</option>\n', str(option["value"]), mark_safe(_attrs_html(option["attrs"])), option["label"]))
+            if group_name:
+                parts.append("\n  </optgroup>")
+        parts.append("\n</select>")
+        return mark_safe("".join(parts))
+
+
+def _fast_select(field):
+    """Swap a field's plain Select (also inside the admin's related-field wrapper) for FastSelect."""
+    widget = getattr(field, "widget", None)
+    inner = getattr(widget, "widget", widget)
+    if type(inner) is forms.Select:
+        inner.__class__ = FastSelect
+    return field
+
+
+class PackagePickerSelect(FastSelect):
     """A plain <select> (works without JS) whose options carry icon / translations; nutrizone-catalog-form.js turns it into a searchable icon picker."""
 
     def __init__(self, attrs=None, choices=()):
@@ -498,7 +537,7 @@ class ProductVariantInline(admin.TabularInline):
             # each variant is one size x one flavour; "Ta'msiz" for unflavoured goods (shakers, capsules...)
             kwargs["queryset"] = orm.Flavour.objects.filter(is_active=True).prefetch_related("translations").order_by("sort_order", "slug")
             kwargs["empty_label"] = "Ta'msiz"
-            return _static_choices(super().formfield_for_foreignkey(db_field, request, **kwargs))
+            return _fast_select(_static_choices(super().formfield_for_foreignkey(db_field, request, **kwargs)))
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
@@ -643,6 +682,8 @@ class ProductMediaInline(admin.TabularInline):
         if field is not None:
             field.queryset = orm.ProductVariant.objects.filter(product=obj).select_related("flavour").prefetch_related("flavour__translations").order_by("sku") if obj is not None else orm.ProductVariant.objects.none()
             field.label_from_instance = _variant_choice_label
+            _fast_select(_static_choices(field))
+        _fast_select(formset.form.base_fields.get("media_role"))
         return formset
 
     def preview(self, obj: orm.ProductMedia) -> str:
