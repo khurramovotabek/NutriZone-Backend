@@ -304,6 +304,56 @@ class TestShelfAndShoppingWords:
         assert ss.search("toshkent", self.INDEX).product_ids == ss.search("toshkent", self.INDEX).product_ids  # no crash
 
 
+class TestTyposFormsAndPhrases:
+    """2026-12-11 probe of the live catalogue: brand typos let unrelated products in, "-li" flavours, chewable forms,
+    stimulant-free and plant-protein phrases."""
+
+    OV = [_entry(f"OstroVit {n}", brand="OstroVit", popularity=p) for n, p in (("Creatine Monohydrate", 90), ("Omega 3", 40), ("Ketchup", 5))]
+    B12 = _entry("Solgar Vitamin B12 1000 mkg", brand="Solgar", popularity=200)
+    NITRO = _entry("MuscleTech Nitro-Tech Whey Protein", brand="MuscleTech", category="Proteinlar", popularity=30)
+    MASS = _entry("Labrada Muscle Mass Gainer", brand="Labrada", category="Geynerlar", popularity=80)
+    BANANA = _entry("Applied Nutrition Critical Whey — banan ta'mi", brand="Applied Nutrition", category="Proteinlar", popularity=10)
+    CHOC = _entry("Rule 1 R1 Protein — shokoladli fadj ta'mi", brand="Rule 1", category="Proteinlar", popularity=90)
+    CREA = _entry("Applied Nutrition Creatine Monohydrate", category="Kreatin", popularity=95)
+    GUMMIES = _entry("Yava Labs Creatine Gummies 3000 mg", category="Kreatin", popularity=3)
+    CHEWS = _entry("GAT Creatine Chews", category="Kreatin", popularity=4)
+    STIM = _entry("Insane Labz Psychotic Pre-Workout", category="Pre-Workout", popularity=60)
+    STIM_FREE = _entry("Yava Labs PRE Stim Free Pre-Workout", category="Pre-Workout", popularity=5)
+    VEGAN = _entry("Yava Labs Vegan Protein", category="Proteinlar", popularity=5)
+    GARLIC = _entry("Puritan's Pride Garlic Oil", category="O'simlik ekstraktlari", popularity=50)
+    INDEX = [*OV, B12, NITRO, MASS, BANANA, CHOC, CREA, GUMMIES, CHEWS, STIM, STIM_FREE, VEGAN, GARLIC]
+
+    def _ids(self, q):
+        return ss.search(q, self.INDEX).product_ids
+
+    def test_a_brand_typo_finds_only_that_brand(self):
+        outcome = ss.search("ostrovid", self.INDEX)
+        assert set(outcome.product_ids) == {e.id for e in self.OV}
+        assert outcome.suggestion == "ostrovit"
+
+    def test_tech_is_read_tek(self):
+        assert self._ids("muscletec") == [self.NITRO.id]
+        assert self._ids("nitrotek") == [self.NITRO.id]
+        assert self.MASS.id not in self._ids("muscletec")
+
+    def test_uzbek_li_suffix(self):
+        assert self._ids("bananli protein") == [self.BANANA.id]
+        assert self._ids("shokoladli protein")[:1] == [self.CHOC.id]
+
+    def test_gummies_and_chews_are_marmelad(self):
+        assert set(self._ids("marmelad kreatin")) == {self.GUMMIES.id, self.CHEWS.id}
+        assert set(self._ids("kreatin gummies")) == {self.GUMMIES.id, self.CHEWS.id}
+
+    @pytest.mark.parametrize("query", ["kofeinsiz pre workout", "stim free", "pre workout без кофеина", "stimulyatorsiz"])
+    def test_stimulant_free(self, query):
+        assert self._ids(query)[:1] == [self.STIM_FREE.id], query
+
+    @pytest.mark.parametrize("query", ["o'simlik proteini", "vegan protein", "растительный белок", "plant protein"])
+    def test_plant_protein(self, query):
+        ids = self._ids(query)
+        assert ids[:1] == [self.VEGAN.id] and self.GARLIC.id not in ids, query
+
+
 class TestTypedWordTolerance:
     """"d3" / "b12" are one typed word: splitting them into "d 3" must not unlock the one-missed-word allowance."""
 

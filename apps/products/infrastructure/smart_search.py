@@ -85,7 +85,7 @@ def normalize(text: str) -> str:
     return " ".join(_WORD_RE.findall(text))
 
 
-_PHONETIC_PAIRS = (("tion", "\x01n"), ("sion", "\x01n"), ("wh", "w"), ("sh", "\x01"), ("ch", "\x02"), ("ph", "f"), ("ck", "k"), ("kh", "g"), ("ts", "s"), ("x", "ks"))
+_PHONETIC_PAIRS = (("tech", "tek"), ("tion", "\x01n"), ("sion", "\x01n"), ("wh", "w"), ("sh", "\x01"), ("ch", "\x02"), ("ph", "f"), ("ck", "k"), ("kh", "g"), ("ts", "s"), ("x", "ks"))
 _PHONETIC_LETTERS = str.maketrans({"c": "k", "q": "k", "y": "i", "w": "v", "h": "g", "j": "j"})
 _REPEATS = re.compile(r"(.)\1+")
 
@@ -232,6 +232,11 @@ CONCEPTS: tuple[tuple[str, ...], ...] = (
     ("erkaklar", "erkak", "men", "mens", "male", "мужчин", "мужской", "мужские"),
     ("uyqu", "sleep", "melatonin", "мелатонин", "сон"),
     ("shaker", "sheyker", "shakerlar", "шейкер", "шейкеры"),
+    # chewable forms: the label says "Gummies" / "Chews", the shopper "marmelad" / "жевательные"
+    ("marmelad", "marmeladlar", "gummies", "gummy", "chews", "chewables", "chewable", "chaynaladigan", "мармелад", "мармеладки", "жевательные"),
+    # without stimulants: "Stim Free" / "stimulyatorsiz" on the label, "kofeinsiz" / "без кофеина" in the query
+    ("stimulyatorsiz", "stimfree", "nonstim", "kofeinsiz", "decaf", "безкофеина", "безстимуляторов"),
+    ("vegan", "plant", "vegetarian", "веган", "веганский", "растительный"),
 )
 
 # Training goals (goals.py codes) -> how people ask for them.
@@ -255,6 +260,7 @@ ALIASES: dict[str, str] = {
     "sportpit": "protein", "sportivnoe": "protein", "pitanie": "protein", "pitaniya": "protein",
     # LifeSport is the chain whose branches sell our catalogue -- its name means the shelf, not "Liver Support"
     "lifesport": "protein",
+    "stimsiz": "stimulyatorsiz", "kofeinsiz": "stimulyatorsiz",
 }
 
 # Words that carry no product meaning in a query ("ozish uchun", "протеин для массы", "protein for women" keeps "women").
@@ -280,6 +286,14 @@ SHELF_PAIRS = frozenset({
     ("sport", "ozuqalari"), ("sport", "ozuqalar"), ("sport", "oziqa"), ("sport", "nutrition"), ("sports", "nutrition"),
     ("life", "sport"),
 })
+# Other two-word phrases that mean one thing: "stim free" / "без кофеина" = stimulant-free, "o'simlik proteini" = a plant
+# protein (alone, "o'simlik" names the herbal extracts shelf).
+PAIR_ALIASES: dict[tuple[str, str], str] = {
+    ("stim", "free"): "stimulyatorsiz", ("caffeine", "free"): "stimulyatorsiz", ("non", "stim"): "stimulyatorsiz",
+    ("bez", "kofeina"): "stimulyatorsiz", ("bez", "stimulyatorov"): "stimulyatorsiz",
+    ("osimlik", "proteini"): "vegan protein", ("osimlik", "protein"): "vegan protein", ("osimlik", "oqsili"): "vegan protein",
+    ("rastitelnii", "protein"): "vegan protein", ("rastitelnii", "belok"): "vegan protein", ("plant", "protein"): "plant protein",
+}
 # Words that mean "sports nutrition in general": the query's other words ("sportpit kreatin") say which kind.
 SHELF_WORDS = frozenset({"sportpit", "sportivnoe", "pitanie", "pitaniya", "lifesport"})
 MATCH_THRESHOLD = 0.6
@@ -323,7 +337,7 @@ def _index_cache_key() -> str:
     return f"smart_search:index:{_SCHEMA}:v{version}"
 
 
-_SCHEMA = "s2"  # bump when IndexedProduct changes shape: a pickled older index must not be served
+_SCHEMA = "s3"  # bump when IndexedProduct changes shape: a pickled older index must not be served
 _LOCAL: dict = {}  # this process's copy of the current index version -- unpickling thousands of entries per search is the slow part
 _LAST_KEY = "smart_search:index:last"  # the newest index ever built, any version: what a process serves while a rebuild runs
 _BUILD_LOCK = "smart_search:building:"
@@ -761,6 +775,7 @@ def search(query: str, index: list[IndexedProduct] | None = None) -> SearchOutco
     prepared = _prepared(index)
     joined_code = normalized.replace(" ", "")
     tokens = _expand_aliases(tokens)
+    tokens = [_strip_suffix(prepared, t) for t in tokens]
     tokens = [part for t in tokens for part in _split_compound(prepared, t)]
     token_keys = [phonetic(t) for t in tokens]
     normalized = " ".join(tokens)
@@ -777,8 +792,13 @@ def _shelf_tokens(tokens: list[str]) -> list[str]:
     out: list[str] = []
     i = 0
     while i < len(tokens):
-        if i + 1 < len(tokens) and (tokens[i], tokens[i + 1]) in SHELF_PAIRS:
+        pair = (tokens[i], tokens[i + 1]) if i + 1 < len(tokens) else None
+        if pair in SHELF_PAIRS:
             out.append("sportpit")
+            i += 2
+            continue
+        if pair in PAIR_ALIASES:
+            out.extend(PAIR_ALIASES[pair].split())
             i += 2
             continue
         out.append(tokens[i])
@@ -803,9 +823,19 @@ def _best_word_score(prepared: _Prepared, token: str) -> float:
     return max(scores.values(), default=0.0)
 
 
+def _strip_suffix(prepared: _Prepared, token: str) -> str:
+    """Uzbek "-li" (with / flavoured): "bananli" -> "banan" when only the bare word is in the catalogue ("banan ta'mi").
+    A word the catalogue has as typed ("shokoladli") is kept."""
+    if len(token) < 6 or not token.endswith("li") or _best_word_score(prepared, token) >= 0.86:
+        return token
+    bare = token[:-2]
+    return bare if _best_word_score(prepared, bare) >= 0.86 else token
+
+
 def _split_compound(prepared: _Prepared, token: str) -> list[str]:
     """A word that matches nothing as typed but is two indexed words run together ("goldstandartwhey" -> "goldstandart whey")."""
-    if len(token) < 7 or token.isdigit() or _best_word_score(prepared, token) >= 0.8:
+    # >= 0.72: one typo away from a real word ("ostrovid" -> OstroVit) -- a correction, not two words ("ostro" + "vid")
+    if len(token) < 7 or token.isdigit() or _best_word_score(prepared, token) >= 0.72:
         return [token]
     best: tuple[float, list[str]] | None = None
     for cut in range(3, len(token) - 2):
@@ -824,12 +854,33 @@ def _split_compound(prepared: _Prepared, token: str) -> list[str]:
     return best[1] if best else [token]
 
 
+CORRECTION_SPREAD = 0.04
+
+
+def _correction_family(scores: dict[str, float]) -> dict[str, float]:
+    """A mistyped word ("ostrovid", "muscletec", "nutrtion") matches nothing exactly: keep only its best correction (and
+    the joined forms that score the same), not every word that is merely similar -- those let "Solgar B12" or a ketchup
+    through. A word with an exact, prefix or inflected match keeps all its matches."""
+    top = max(scores.values(), default=0.0)
+    if top >= 0.86 or top == 0.0:
+        return scores
+    best = [wk for wk, s in scores.items() if s == top]
+    # the same word in another spelling stays: same consonants ("kreatin" / "kreatine") or the same concept group
+    skeletons = {skeleton(wk) for wk in best}
+    groups = {g for wk in best if (g := _concept_of(wk)) is not None}
+    return {
+        wk: s
+        for wk, s in scores.items()
+        if s >= top - CORRECTION_SPREAD or s == 0.0 or skeleton(wk) in skeletons or (groups and _concept_of(wk) in groups)
+    }
+
+
 def _rank(index, prepared, tokens, token_keys, normalized, joined_code, relaxed: bool, typed_words: int | None = None) -> SearchOutcome:
     # Per query word: entry position -> its best (word, weighted score), built from the postings of the words it matches.
     best_by_token: list[dict[int, tuple[str, float]]] = []
     for tk in token_keys:
         best: dict[int, tuple[str, float]] = {}
-        for wk, raw in _scores_for(prepared, tk).items():
+        for wk, raw in _correction_family(_scores_for(prepared, tk)).items():
             for i, field_name in prepared.postings[wk]:
                 r = raw
                 if field_name in _VOCAB_FIELDS and r < 0.9:
