@@ -279,6 +279,31 @@ def test_cyrillic_bcaa_misspelt_protein_and_sport_nutrition():
     assert ss._expand_aliases(["bcaa", "2", "1", "1"]) == ["bcaa", "2", "1", "1"]  # numbers are never collapsed
 
 
+class TestShelfAndShoppingWords:
+    """Search-engine style queries: "sport pit", "lifesport", "kreatin toshkent", "купить протеин ташкент"."""
+
+    WHEY = _entry("Optimum Gold Standard Whey Protein", category="Proteinlar", popularity=50)
+    CREA = _entry("Applied Nutrition Creatine Monohydrate", category="Kreatin", popularity=20)
+    SPORT_VIT = _entry("Olimp Vita-Min Multiple Sport", category="Vitaminlar", popularity=90)
+    MCT = _entry("Olimp MCT Oil 400 ml", category="Yog'lar", popularity=5)
+    LIVER = _entry("FuelUp Liver Support 60 tabletka", category="Salomatlik", popularity=5)
+    INDEX = [WHEY, CREA, SPORT_VIT, MCT, LIVER]
+
+    @pytest.mark.parametrize("query", ["sport pit", "спорт пит", "sport ozuqasi", "sport ozuqalari", "sports nutrition", "sport pitanie", "lifesport", "Life Sport", "sport pit toshkent"])
+    def test_shelf_names_find_the_protein_shelf(self, query):
+        ids = ss.search(query, self.INDEX).product_ids
+        assert ids[:1] == [self.WHEY.id], query
+        assert self.MCT.id not in ids and self.LIVER.id not in ids, query
+
+    @pytest.mark.parametrize("query", ["kreatin toshkent", "купить креатин ташкент", "creatine narxi", "креатин цена", "sportpit kreatin", "sport ozuqasi kreatin"])
+    def test_where_and_price_words_are_ignored(self, query):
+        assert ss.search(query, self.INDEX).product_ids == [self.CREA.id], query
+
+    def test_a_query_of_only_shopping_words_still_searches(self):
+        assert ss._shelf_tokens(["toshkent"]) == ["toshkent"]
+        assert ss.search("toshkent", self.INDEX).product_ids == ss.search("toshkent", self.INDEX).product_ids  # no crash
+
+
 class TestTypedWordTolerance:
     """"d3" / "b12" are one typed word: splitting them into "d 3" must not unlock the one-missed-word allowance."""
 

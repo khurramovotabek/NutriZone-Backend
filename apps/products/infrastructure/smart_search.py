@@ -253,6 +253,8 @@ ALIASES: dict[str, str] = {
     "protien": "protein", "protin": "protein", "proteyn": "protein", "proteen": "protein", "protei": "protein",
     # "спортивное питание" / "спортпит" = the whole shelf: the best-selling proteins, not a word match on "sport"
     "sportpit": "protein", "sportivnoe": "protein", "pitanie": "protein", "pitaniya": "protein",
+    # LifeSport is the chain whose branches sell our catalogue -- its name means the shelf, not "Liver Support"
+    "lifesport": "protein",
 }
 
 # Words that carry no product meaning in a query ("ozish uchun", "протеин для массы", "protein for women" keeps "women").
@@ -263,7 +265,23 @@ STOPWORDS = frozenset({
     "nima", "qaysi", "qanday", "qancha", "bormi", "kerak", "menga", "tavsiya", "qilasiz", "maslahat", "ichay", "ichsam", "olsam",
     "что", "какой", "какая", "какие", "лучше", "нужно", "есть", "посоветуйте", "мне", "сколько",
     "what", "which", "need", "recommend", "me", "is", "there",
+    # where / buy / price words of a search-engine style query ("kreatin toshkent", "купить протеин ташкент",
+    # "omega 3 цена"): no label says them, and as fuzzy words they let hundreds of unrelated products through
+    "toshkent", "toshkentda", "tashkent", "ташкент", "ташкенте", "uzbekistan", "o'zbekiston", "ozbekiston", "узбекистан",
+    "узбекистане", "narxi", "narx", "narxlari", "narxlar", "цена", "цены", "price", "prices", "купить", "куплю", "sotib",
+    "olish", "buy", "магазин", "magazin", "do'kon", "dokon", "do'koni", "shop", "store", "onlayn", "online", "internet",
+    "интернет", "доставка", "dostavka", "yetkazib", "berish", "delivery", "uz",
 })
+
+# Two words that together name the whole shelf, as "sportpit" does ("sport pit", "sport ozuqasi", "sports nutrition",
+# "life sport"): as separate words "sport" found Olimp "Sport Edition" vitamins and "pit" an MCT oil.
+SHELF_PAIRS = frozenset({
+    ("sport", "pit"), ("sport", "pitanie"), ("sport", "pitaniya"), ("sport", "ozuqa"), ("sport", "ozuqasi"),
+    ("sport", "ozuqalari"), ("sport", "ozuqalar"), ("sport", "oziqa"), ("sport", "nutrition"), ("sports", "nutrition"),
+    ("life", "sport"),
+})
+# Words that mean "sports nutrition in general": the query's other words ("sportpit kreatin") say which kind.
+SHELF_WORDS = frozenset({"sportpit", "sportivnoe", "pitanie", "pitaniya", "lifesport"})
 MATCH_THRESHOLD = 0.6
 TAIL_SHARE = 0.7  # with an exact match on the page, results under 70 % of its relevance are noise, not alternatives
 
@@ -735,6 +753,10 @@ def search(query: str, index: list[IndexedProduct] | None = None) -> SearchOutco
         normalized = " ".join(tokens)
     if not tokens:
         return SearchOutcome([], None)
+    shelf = _shelf_tokens(tokens)
+    if shelf != tokens:
+        tokens, normalized = shelf, " ".join(shelf)
+        typed_words = min(typed_words, len(shelf))
     index = get_index() if index is None else index
     prepared = _prepared(index)
     joined_code = normalized.replace(" ", "")
@@ -748,6 +770,21 @@ def search(query: str, index: list[IndexedProduct] | None = None) -> SearchOutco
         # nothing matched every word: the nearest products (most words matched) beat an empty page
         outcome = _rank(index, prepared, tokens, token_keys, normalized, joined_code, relaxed=True, typed_words=typed_words)
     return outcome
+
+
+def _shelf_tokens(tokens: list[str]) -> list[str]:
+    """"sport pit" -> "sportpit"; and "sportpit kreatin" -> "kreatin" (the general word only matters on its own)."""
+    out: list[str] = []
+    i = 0
+    while i < len(tokens):
+        if i + 1 < len(tokens) and (tokens[i], tokens[i + 1]) in SHELF_PAIRS:
+            out.append("sportpit")
+            i += 2
+            continue
+        out.append(tokens[i])
+        i += 1
+    rest = [t for t in out if t not in SHELF_WORDS]
+    return rest or out
 
 
 def _expand_aliases(tokens: list[str]) -> list[str]:
