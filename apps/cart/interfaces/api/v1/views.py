@@ -823,6 +823,15 @@ def place_order(request, cart, actor_id, data: dict):
                 from apps.stores.infrastructure import store_orders
 
                 store_orders.assign(OrderModel.objects.get(pk=order.id), pickup, by="checkout", method="pickup")
+            # the order holds its units from the first moment, not from the operator's call (stock_guard.hold_for_order)
+            from apps.cart.infrastructure.stock_guard import OutOfStock, hold_for_order
+
+            try:
+                hold_for_order(order.order_number.value, [(i.product_variant_id, i.quantity.value) for i in active_items])
+            except OutOfStock as exc:
+                err = ConflictError(_CART_OUT_OF_STOCK_TEXT[_lang(request)], details={"shortages": exc.shortages})
+                err.code = "CART_OUT_OF_STOCK"
+                raise err from exc
             return order
 
     def _order_payload(order):

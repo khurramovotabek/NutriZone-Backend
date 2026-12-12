@@ -122,7 +122,8 @@ def assign(order_row, store: Store | None, by: str = "", method: str | None = No
     OrderModel.objects.filter(pk=order_row.pk).update(**fields)
     for k, v in fields.items():
         setattr(order_row, k, v)
-    if order_row.status in ("confirmed", "processing") and previous != fields["fulfilment_store_id"]:
+    # a pending order holds its units too (stock_guard.hold_for_order): they move with it
+    if order_row.status in ("pending_payment", "confirmed", "processing") and previous != fields["fulfilment_store_id"]:
         online_fulfilment.release(order_row.order_number, actor=by, note="Order moved to another location")
         online_fulfilment.reserve(order_row.order_number, _order_lines(order_row), actor=by)
     if store is not None and previous != store.id:

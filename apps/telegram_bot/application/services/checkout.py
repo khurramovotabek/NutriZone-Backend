@@ -231,6 +231,12 @@ def confirm_cash_order(user) -> dict:
             from apps.products.infrastructure import gift_offer
 
             gift = gift_offer.attach(order.id, [i.product_variant_id for i in active_items], goods_total)
+            from apps.cart.infrastructure.stock_guard import OutOfStock, hold_for_order
+
+            try:  # the order holds its units right away -- the last unit can't be ordered twice
+                hold_for_order(order.order_number.value, [(i.product_variant_id, i.quantity.value) for i in active_items])
+            except OutOfStock as exc:
+                raise CartOutOfStock("Some items are sold out.") from exc
     except IntegrityError:
         existing_confirmation = telegram_orm.TelegramCheckoutConfirmation.objects.filter(cart_id=cart.id).first()
         if existing_confirmation and existing_confirmation.order_number:
