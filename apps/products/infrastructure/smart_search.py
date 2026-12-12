@@ -50,7 +50,7 @@ import re
 import threading
 import time
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 
 from django.core.cache import cache
@@ -227,7 +227,7 @@ CONCEPTS: tuple[tuple[str, ...], ...] = (
     ("massa", "mass", "масса", "массы"),
     # who / what for -- the shopper names the person or the body part, the label names the nutrient or the audience
     ("kalsiy", "calcium", "кальций", "suyak", "suyaklar", "кости", "костей", "bone", "bones"),
-    ("ayollar", "ayol", "women", "womens", "woman", "female", "женщин", "женский", "женские", "qizlar"),
+    ("ayollar", "ayol", "women", "womens", "woman", "female", "женщин", "женский", "женские", "qizlar", "девушек", "девушки", "девушка", "девочек", "girls"),
     ("bolalar", "bola", "kids", "kid", "children", "child", "детей", "детские", "детский", "детям"),
     ("erkaklar", "erkak", "men", "mens", "male", "мужчин", "мужской", "мужские"),
     ("uyqu", "sleep", "melatonin", "мелатонин", "сон"),
@@ -727,6 +727,9 @@ def _concept_of(key: str) -> int | None:
             return i
     return None
 _GOAL_KEYS = {goal: _keys(terms) for goal, terms in GOAL_TERMS.items()}
+# women / kids / men: who the product is for -- orders results, never narrows them to nothing useful
+_QUALIFIER_GROUPS = frozenset(_CONCEPT_OF[phonetic(normalize(w))] for w in ("stimulyatorsiz", "vegan", "marmelad"))
+_AUDIENCE_GROUPS = frozenset(_CONCEPT_OF[phonetic(normalize(w))] for w in ("ayollar", "bolalar", "erkaklar"))
 _VOCAB_FIELDS = frozenset({"concept", "goal"})
 _ENDING = re.compile(r"[aeiou]+$")
 
@@ -780,11 +783,42 @@ def search(query: str, index: list[IndexedProduct] | None = None) -> SearchOutco
     token_keys = [phonetic(t) for t in tokens]
     normalized = " ".join(tokens)
 
+    audience = [i for i, tk in enumerate(token_keys) if _CONCEPT_OF.get(tk) in _AUDIENCE_GROUPS]
+    if audience and len(audience) < len(tokens):
+        return _search_for_audience(index, prepared, tokens, token_keys, audience, joined_code, typed_words)
     outcome = _rank(index, prepared, tokens, token_keys, normalized, joined_code, relaxed=False, typed_words=typed_words)
     if not outcome.product_ids and len(tokens) > 1:
         # nothing matched every word: the nearest products (most words matched) beat an empty page
         outcome = _rank(index, prepared, tokens, token_keys, normalized, joined_code, relaxed=True, typed_words=typed_words)
     return outcome
+
+
+def _search_for_audience(index, prepared, tokens, token_keys, audience, joined_code, typed_words) -> SearchOutcome:
+    """"protein for women" / "протеин для девушек": when the catalogue has that kind for that audience, those products;
+    when it has none (no women's protein), requiring both words listed two women's multivitamins (Myprotein's brand name
+    says "protein") -- then the whole shelf is listed, any product naming the audience first."""
+    rest_tokens = [t for i, t in enumerate(tokens) if i not in audience]
+    rest_keys = [k for i, k in enumerate(token_keys) if i not in audience]
+    rest_norm = " ".join(rest_tokens)
+    words = max(1, typed_words - len(audience))
+    rest = _rank(index, prepared, rest_tokens, rest_keys, rest_norm, rest_norm.replace(" ", ""), relaxed=False, typed_words=words)
+    if not rest.product_ids and len(rest_tokens) > 1:
+        rest = _rank(index, prepared, rest_tokens, rest_keys, rest_norm, rest_norm.replace(" ", ""), relaxed=True, typed_words=words)
+    if not rest.product_ids:
+        normalized = " ".join(tokens)
+        return _rank(index, prepared, tokens, token_keys, normalized, joined_code, relaxed=len(tokens) > 1, typed_words=typed_words)
+    full = _rank(index, prepared, tokens, token_keys, " ".join(tokens), joined_code, relaxed=False, typed_words=typed_words)
+    # a product "is" the kind when it is a close match for the kind words alone (Myprotein's women's multivitamin is not
+    # a protein: "protein" only matches its brand)
+    top = max(rest.relevance.values(), default=0.0)
+    strong = {i for i, r in rest.relevance.items() if r >= top * AUDIENCE_KIND_SHARE}
+    matched = [i for i in full.product_ids if i in strong]
+    # the catalogue has the kind for that audience ("ayollar uchun vitamin" -> women's multivitamins): those, as before
+    if full.product_ids and len(matched) >= min(2, len(full.product_ids)):
+        return full
+    first = set(matched)
+    ordered = [i for i in rest.product_ids if i in first] + [i for i in rest.product_ids if i not in first]
+    return replace(rest, product_ids=ordered)
 
 
 def _shelf_tokens(tokens: list[str]) -> list[str]:
@@ -855,6 +889,26 @@ def _split_compound(prepared: _Prepared, token: str) -> list[str]:
 
 
 CORRECTION_SPREAD = 0.04
+QUALIFIED_TAIL_SHARE = 0.6
+AUDIENCE_KIND_SHARE = 0.85
+
+
+_WITHOUT, _WITH = "siz", ("li", "lik", "liq", "lig")
+
+
+def _drop_opposites(token_key: str, scores: dict[str, float]) -> dict[str, float]:
+    """Uzbek "-siz" (without) and "-li" (with) are opposites, though one edit apart: "stimulyatorsiz" must not find
+    "stimulyatorli" pre-workouts, nor "shakarli" a "shakarsiz" product."""
+    if token_key.endswith(_WITHOUT) and len(token_key) > 5:
+        # "-siz" keeps only its own "-siz" words: any other form of the stem ("stimulyatorli", Russian "со стимуляторами")
+        # names the product that has it
+        stem = token_key[: -len(_WITHOUT)]
+        return {wk: sc for wk, sc in scores.items() if not (wk.startswith(stem) and not wk[len(stem):].startswith(_WITHOUT))}
+    end = next((e for e in _WITH if token_key.endswith(e)), None)
+    if end and len(token_key) > 4 + len(end):
+        stem = token_key[: -len(end)]
+        return {wk: sc for wk, sc in scores.items() if not (wk.startswith(stem) and wk[len(stem):].startswith(_WITHOUT))}
+    return scores
 
 
 def _correction_family(scores: dict[str, float]) -> dict[str, float]:
@@ -880,7 +934,7 @@ def _rank(index, prepared, tokens, token_keys, normalized, joined_code, relaxed:
     best_by_token: list[dict[int, tuple[str, float]]] = []
     for tk in token_keys:
         best: dict[int, tuple[str, float]] = {}
-        for wk, raw in _correction_family(_scores_for(prepared, tk)).items():
+        for wk, raw in _correction_family(_drop_opposites(tk, _scores_for(prepared, tk))).items():
             for i, field_name in prepared.postings[wk]:
                 r = raw
                 if field_name in _VOCAB_FIELDS and r < 0.9:
@@ -893,6 +947,8 @@ def _rank(index, prepared, tokens, token_keys, normalized, joined_code, relaxed:
         best_by_token.append(best)
     # an exact SKU/barcode typed with its punctuation ("an-crea-250")
     exact_code = {i for i, f in prepared.postings.get(joined_code, []) if f == "code"} if joined_code else set()
+    # a qualifier ("stimulyatorsiz", "vegan") is the point of the query: never the one word a product may miss
+    must = [j for j, tk in enumerate(token_keys) if _CONCEPT_OF.get(tk) in _QUALIFIER_GROUPS and best_by_token[j]] if not relaxed else []
 
     scored: list[tuple[float, IndexedProduct, list[tuple[str, float]]]] = []
     for i in sorted(set().union(*best_by_token) | exact_code):  # index order, so equal scores rank as before
@@ -904,6 +960,8 @@ def _rank(index, prepared, tokens, token_keys, normalized, joined_code, relaxed:
         matched = [s for _, s in per_token if s >= MATCH_THRESHOLD]
         tolerated_misses = len(token_keys) - 1 if relaxed else 1 if min(len(token_keys), typed_words or len(token_keys)) >= 3 else 0
         if len(matched) < len(token_keys) - tolerated_misses or not matched:
+            continue
+        if any(per_token[j][1] < MATCH_THRESHOLD for j in must):
             continue
 
         relevance = sum(s for _, s in per_token) / len(per_token)
@@ -917,8 +975,11 @@ def _rank(index, prepared, tokens, token_keys, normalized, joined_code, relaxed:
     scored.sort(key=lambda row: row[0], reverse=True)
     # a strong match exists: drop the far-fetched tail (typo neighbours "ketchup" / "gummy" for "shaker", "ananas" for "banan")
     top_relevance = max((row[3] for row in scored), default=0.0)
+    # with a qualifier every row already has it, so the cut is milder: "Yava PRE Stim Free" (no "workout" in its name)
+    # stays for "pre workout kofeinsiz"
     if top_relevance >= 0.95 and not relaxed:
-        scored = [row for row in scored if row[3] >= top_relevance * TAIL_SHARE]
+        share = QUALIFIED_TAIL_SHARE if must else TAIL_SHARE
+        scored = [row for row in scored if row[3] >= top_relevance * share]
     kind_category, kind_ids = _kind_shelf(scored)
     return SearchOutcome(
         [row[1].id for row in scored],

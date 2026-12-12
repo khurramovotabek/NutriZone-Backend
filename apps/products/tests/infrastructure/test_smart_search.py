@@ -354,6 +354,52 @@ class TestTyposFormsAndPhrases:
         assert ids[:1] == [self.VEGAN.id] and self.GARLIC.id not in ids, query
 
 
+class TestOppositesAndAudience:
+    """"-siz" (without) never finds "-li" / "со стимуляторами" (with); women / kids words order results, never empty them."""
+
+    STIM = _entry("Redcon1 Total War Pre-Workout", category="Stimulyatorli pre-workout", popularity=90)
+    STIM_RU = _entry("Reckful Spartan Fury Pre-Workout", category="Предтренировочные со стимуляторами", popularity=80)
+    FREE = _entry("Insane Labz Insane Veinz Pre-Workout", category="Stimulyatorsiz pre-workout", popularity=5)
+    FREE_NAMED = _entry("Yava Labs PRE Stim Free", category="Stimulyatorsiz pre-workout", popularity=3)
+    WHEY = _entry("Optimum Nutrition Gold Standard Whey Protein", category="Proteinlar", popularity=100)
+    ISO = _entry("Rule 1 R1 Isolate Protein", category="Proteinlar", popularity=60)
+    WOMEN_MULTI = _entry("Myprotein Active Women Multivitamin", brand="Myprotein", category="Multivitaminlar", popularity=20)
+    WOMEN_WHEY = _entry("Opti-Women Whey Protein", category="Proteinlar", popularity=1)
+    INDEX = [STIM, STIM_RU, FREE, FREE_NAMED, WHEY, ISO, WOMEN_MULTI, WOMEN_WHEY]
+
+    def _ids(self, q):
+        return ss.search(q, self.INDEX).product_ids
+
+    @pytest.mark.parametrize("query", ["pre workout kofeinsiz", "stimulyatorsiz pre workout", "stim free pre workout"])
+    def test_without_stimulants_lists_no_stimulant(self, query):
+        assert set(self._ids(query)) == {self.FREE.id, self.FREE_NAMED.id}, query
+
+    def test_with_stimulants_lists_no_stim_free(self):
+        ids = self._ids("pre workout stimulyatorli")
+        assert self.STIM.id in ids and self.FREE.id not in ids and self.FREE_NAMED.id not in ids
+
+    @pytest.mark.parametrize("query", ["протеин для девушек", "ayollar uchun protein", "women protein"])
+    def test_no_womens_protein_lists_every_protein(self, query):
+        index = [e for e in self.INDEX if e is not self.WOMEN_WHEY]
+        ids = ss.search(query, index).product_ids
+        assert {self.WHEY.id, self.ISO.id} <= set(ids), query
+        assert ids.index(self.WHEY.id) < ids.index(self.WOMEN_MULTI.id) if self.WOMEN_MULTI.id in ids else True
+
+    def test_a_womens_protein_comes_first(self):
+        ids = self._ids("протеин для девушек")
+        assert ids[0] == self.WOMEN_WHEY.id
+        assert {self.WHEY.id, self.ISO.id} <= set(ids) and self.WOMEN_MULTI.id not in ids
+
+    def test_audience_kind_in_catalogue_keeps_the_narrow_answer(self):
+        kids = [_entry(f"ChildLife Kids Omega 3 {n}", category="Bolalar vitaminlari") for n in ("Gummies", "Liquid")]
+        adults = [_entry(f"Olimp Gold Omega 3 {n}", category="Omega-3", popularity=90) for n in ("Sport", "D3")]
+        ids = ss.search("bolalar uchun omega", kids + adults).product_ids
+        assert set(ids) == {e.id for e in kids}
+
+    def test_audience_alone_still_narrows(self):
+        assert set(self._ids("ayollar uchun")) == {self.WOMEN_MULTI.id, self.WOMEN_WHEY.id}
+
+
 class TestTypedWordTolerance:
     """"d3" / "b12" are one typed word: splitting them into "d 3" must not unlock the one-missed-word allowance."""
 
