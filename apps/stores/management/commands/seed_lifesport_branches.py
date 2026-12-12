@@ -57,8 +57,9 @@ class Command(BaseCommand):
                 if phone not in (store.phone_numbers or []):
                     store.phone_numbers = [phone, *(store.phone_numbers or [])]
                     changes.append("phone_numbers")
-                # a pin from the channel is authoritative; a missing one never clears what the dashboard has
-                if pin and (store.latitude, store.longitude) != pin:
+                # the channel's pin only fills an empty one: the dashboard pins were checked against the Google and
+                # Yandex cards (2026-12-12) and are more exact than the channel's
+                if pin and (store.latitude is None or store.longitude is None):
                     store.latitude, store.longitude = pin
                     changes.append("location")
                 if store.name in aliases:
