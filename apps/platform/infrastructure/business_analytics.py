@@ -90,8 +90,9 @@ class Period:
         return text
 
 
-PERIODS = ("today", "yesterday", "7d", "30d", "this_month", "week", "month", "custom")
-PERIOD_TITLES = {"today": "Bugun", "yesterday": "Kecha", "7d": "So'nggi 7 kun", "30d": "So'nggi 30 kun", "this_month": "Shu oy",
+PERIODS = ("today", "yesterday", "7d", "30d", "90d", "this_week", "this_month", "this_year", "week", "month", "custom")
+PERIOD_TITLES = {"today": "Bugun", "yesterday": "Kecha", "7d": "So'nggi 7 kun", "30d": "So'nggi 30 kun", "90d": "So'nggi 90 kun",
+                 "this_week": "Shu hafta", "this_month": "Shu oy", "this_year": "Shu yil",
                  "week": "O'tgan hafta", "month": "O'tgan oy", "custom": "Tanlangan davr"}
 
 
@@ -123,8 +124,8 @@ def period(key: str = "today", now: datetime | None = None, date_from=None, date
     if key == "yesterday":
         d = today - timedelta(days=1)
         return closed(d, d, d - timedelta(days=1), "oldingi kunga nisbatan")
-    if key in ("7d", "30d"):
-        n = 7 if key == "7d" else 30
+    if key in ("7d", "30d", "90d"):
+        n = {"7d": 7, "30d": 30, "90d": 90}[key]
         start = _at(today - timedelta(days=n - 1))
         prev_start = start - timedelta(days=n)
         return Period(key, PERIOD_TITLES[key], start, now, prev_start, prev_start + (now - start), f"oldingi {n} kunga nisbatan", True)
@@ -133,6 +134,15 @@ def period(key: str = "today", now: datetime | None = None, date_from=None, date
         prev_start = _at(_prev_month_start(today))
         prev_end = min(prev_start + (now - start), start)
         return Period(key, PERIOD_TITLES[key], start, now, prev_start, prev_end, "o'tgan oyning shu kunlariga nisbatan", True)
+    if key == "this_week":  # Monday 00:00 → now, against last week's same elapsed span
+        start = _at(today - timedelta(days=today.weekday()))
+        prev_start = start - timedelta(days=7)
+        return Period(key, PERIOD_TITLES[key], start, now, prev_start, prev_start + (now - start), "o'tgan haftaning shu vaqtiga nisbatan", True)
+    if key == "this_year":  # 1 January → now, against last year's same elapsed span
+        first = today.replace(month=1, day=1)
+        start = _at(first)
+        prev_start = _at(first.replace(year=first.year - 1))
+        return Period(key, PERIOD_TITLES[key], start, now, prev_start, min(prev_start + (now - start), start), "o'tgan yilning shu davriga nisbatan", True)
     if key == "week":  # the last full Monday–Sunday week
         monday = today - timedelta(days=today.weekday() + 7)
         return closed(monday, monday + timedelta(days=6), monday - timedelta(days=7), "oldingi haftaga nisbatan")
@@ -533,22 +543,54 @@ def _chats(store_ids=None) -> dict:
     return {"waiting": len(times), "oldest_minutes": int(oldest), "store_chats": store_ids is not None}
 
 
-def _series(p: Period, cur: dict, prev: dict | None = None) -> dict:
-    """Revenue per day (per hour for a one-day period), store tills and online split, plus the previous period's
-    total on the same slots (day 1 vs day 1 …) for the comparison line."""
-    hourly = p.days == 1
-    if hourly:
+GRAINS = {"hour": "Soat", "day": "Kun", "week": "Hafta", "month": "Oy"}
+
+
+def auto_grain(p: Period) -> str:
+    """The chart step a period reads best in: hours for one day, days up to two months, then weeks, then months."""
+    return "hour" if p.days == 1 else "day" if p.days <= 62 else "week" if p.days <= 190 else "month"
+
+
+def bucket_of(d: date, grain: str) -> date:
+    """The first day of the day / Monday-week / month bucket `d` falls in."""
+    return d - timedelta(days=d.weekday()) if grain == "week" else d.replace(day=1) if grain == "month" else d
+
+
+def buckets(p: Period, grain: str) -> tuple[list, list[str]]:
+    """(keys, labels) for every slot of the period: hours 0..23, or bucket start dates (a week/month cut by the period
+    keeps its own start date as the key; its label shows the part inside the period)."""
+    if grain == "hour":
         keys = list(range(24))
-        labels = [f"{h:02d}:00" for h in keys]
+        return keys, [f"{h:02d}:00" for h in keys]
+    keys: list[date] = []
+    d = p.first_day
+    while d <= p.last_day:
+        b = bucket_of(d, grain)
+        if not keys or keys[-1] != b:
+            keys.append(b)
+        d += timedelta(days=1)
+    months = ("yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avg", "sen", "okt", "noy", "dek")
+    if grain == "month":
+        labels = [f"{months[k.month - 1]} {k.year}" for k in keys]
+    elif grain == "week":
+        labels = [f"{max(k, p.first_day).strftime('%d.%m')}–{min(k + timedelta(days=6), p.last_day).strftime('%d.%m')}" for k in keys]
     else:
-        keys = [p.first_day + timedelta(days=i) for i in range(p.days)]
-        labels = [d.strftime("%d.%m") for d in keys]
+        labels = [k.strftime("%d.%m") for k in keys]
+    return keys, labels
+
+
+def _series(p: Period, cur: dict, prev: dict | None = None, grain: str | None = None) -> dict:
+    """Revenue per slot (hour for a one-day period, then day / week / month by length), store tills and online split,
+    plus the previous period's total on the same slots (day 1 vs day 1 …) for the comparison line."""
+    grain = grain or auto_grain(p)
+    hourly = grain == "hour"
+    keys, labels = buckets(p, grain)
     index = {k: i for i, k in enumerate(keys)}
     pos, online = [0.0] * len(keys), [0.0] * len(keys)
 
     def slot(dt):
         local = timezone.localtime(dt, TZ)
-        return index.get(local.hour if hourly else local.date())
+        return index.get(local.hour if hourly else bucket_of(local.date(), grain))
 
     for r in cur["kept"]:
         i = slot(r["when"])
@@ -565,7 +607,7 @@ def _series(p: Period, cur: dict, prev: dict | None = None) -> dict:
             i = slot(when + shift)
             if i is not None:
                 previous[i] += float(amount)
-    return {"labels": labels, "pos": pos, "online": online, "previous": previous, "hourly": hourly,
+    return {"labels": labels, "pos": pos, "online": online, "previous": previous, "hourly": hourly, "grain": grain,
             "totals": [a + b for a, b in zip(pos, online, strict=True)]}
 
 

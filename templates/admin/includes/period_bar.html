@@ -1,0 +1,24 @@
+{% load static %}{# One period picker for every report (apps/platform/infrastructure/period_filter.py: bar()). Usage: {% include "admin/includes/period_bar.html" with bar=period_bar %} #}
+<link rel="stylesheet" href="{% static 'admin/css/nutrizone-period.css' %}?v=1">
+<section class="nzpb" aria-label="Davr">
+  <div class="nzpb-row">
+    <nav class="nzpb-presets" aria-label="Tayyor davrlar">
+      {% for x in bar.presets %}<a href="{{ x.url }}" class="nzpb-chip{% if x.on %} is-on{% endif %}"{% if x.on %} aria-current="page"{% endif %}>{{ x.label }}</a>{% endfor %}
+    </nav>
+    <form class="nzpb-range{% if bar.custom_on %} is-on{% endif %}" method="get">
+      {% for k, v in bar.hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <input type="hidden" name="p" value="custom">
+      <a class="nzpb-step" href="{{ bar.prev_url }}" title="Oldingi davr" aria-label="Oldingi davr"><i class="fas fa-chevron-left" aria-hidden="true"></i></a>
+      <label class="nzpb-date"><span>dan</span><input type="date" name="from" value="{{ bar.from }}" max="{{ bar.max }}" required aria-label="Boshlanish sanasi"></label>
+      <span class="nzpb-dash" aria-hidden="true">—</span>
+      <label class="nzpb-date"><span>gacha</span><input type="date" name="to" value="{{ bar.to }}" max="{{ bar.max }}" required aria-label="Tugash sanasi"></label>
+      {% if bar.next_url %}<a class="nzpb-step" href="{{ bar.next_url }}" title="Keyingi davr" aria-label="Keyingi davr"><i class="fas fa-chevron-right" aria-hidden="true"></i></a>{% else %}<span class="nzpb-step is-off" aria-hidden="true"><i class="fas fa-chevron-right"></i></span>{% endif %}
+      <button type="submit" class="nzpb-go"><i class="fas fa-calendar-check" aria-hidden="true"></i> Ko'rsatish</button>
+    </form>
+  </div>
+  <div class="nzpb-meta">
+    <span class="nzpb-current"><i class="far fa-calendar" aria-hidden="true"></i> <b>{{ bar.title }}</b> · {{ bar.range }}{% if bar.running %} <span class="nzpb-live"><span></span>jonli</span>{% endif %}</span>
+    {% if bar.compare %}<span class="nzpb-compare"><i class="fas fa-code-compare" aria-hidden="true"></i> {{ bar.compare }}</span>{% endif %}
+    {% if bar.grains %}<nav class="nzpb-grains" aria-label="Guruhlash">{% for g in bar.grains %}<a href="{{ g.url }}" class="nzpb-grain{% if g.on %} is-on{% endif %}"{% if g.on %} aria-current="true"{% endif %}>{{ g.label }}</a>{% endfor %}</nav>{% endif %}
+  </div>
+</section>

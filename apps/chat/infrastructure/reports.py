@@ -66,14 +66,14 @@ def _fmt_minutes(m: float | None) -> str:
     return f"{m / 60:.1f} soat"
 
 
-def operator_report(days: int = 30) -> dict:
+def operator_report(days: int = 30, start=None, end=None) -> dict:
     from apps.chat.infrastructure.models import ConversationClosing, ConversationModel, ConversationRating, MessageModel
 
-    now = timezone.now()
-    since = now - timedelta(days=days)
+    now = end or timezone.now()  # `start`/`end`: any window from the Dashboard period bar (end exclusive)
+    since = start or now - timedelta(days=days)
     names = staff_names()
     support = ConversationModel.objects.exclude(conversation_type="customer_sales").values("id")
-    sent = (MessageModel.objects.filter(created_at__gte=since, sender_id__in=list(names), conversation_id__in=support).exclude(message_type="system")
+    sent = (MessageModel.objects.filter(created_at__gte=since, created_at__lt=now, sender_id__in=list(names), conversation_id__in=support).exclude(message_type="system")
             .values("sender_id").annotate(messages=Count("id"), chats=Count("conversation_id", distinct=True)))
     stats: dict = {}
 
@@ -87,9 +87,9 @@ def operator_report(days: int = 30) -> dict:
     for r in responses:
         if r["operator_id"] in names:
             row(r["operator_id"])["responses"].append(r["minutes"])
-    for r in ConversationClosing.objects.filter(closed_at__gte=since, operator_id__isnull=False).values("operator_id").annotate(n=Count("id")):
+    for r in ConversationClosing.objects.filter(closed_at__gte=since, closed_at__lt=now, operator_id__isnull=False).values("operator_id").annotate(n=Count("id")):
         row(r["operator_id"])["closed"] = r["n"]
-    ratings = ConversationRating.objects.filter(created_at__gte=since)
+    ratings = ConversationRating.objects.filter(created_at__gte=since, created_at__lt=now)
     for r in ratings.filter(operator_id__isnull=False).values("operator_id").annotate(a=Avg("score"), n=Count("id"), low=Count("id", filter=Q(score__lte=2)),
                                                                                       open=Count("id", filter=Q(review_status="open"))):
         row(r["operator_id"]).update(rating_avg=round(r["a"], 1), rating_count=r["n"], low=r["low"], review_open=r["open"])
@@ -108,11 +108,11 @@ def operator_report(days: int = 30) -> dict:
     totals = {
         "answered": len(all_mins), "first_median": _fmt_minutes(median(all_mins) if all_mins else None),
         "sla": round(100 * sum(1 for m in all_mins if m <= SLA_MINUTES) / len(all_mins)) if all_mins else None,
-        "closed": ConversationClosing.objects.filter(closed_at__gte=since).count(),
+        "closed": ConversationClosing.objects.filter(closed_at__gte=since, closed_at__lt=now).count(),
         "csat": round(agg["a"], 1) if agg["a"] else None, "ratings": agg["n"], "low": agg["low"],
         "review_open": ConversationRating.objects.filter(review_status="open").count(),
     }
     low = [{"conversation_id": str(r.conversation_id), "score": r.score, "comment": r.comment, "operator": names.get(r.operator_id, "—") if r.operator_id else "—",
             "at": timezone.localtime(r.created_at, TZ).strftime("%d.%m.%Y %H:%M"), "status": r.review_status, "reviewed_by": r.reviewed_by, "note": r.review_note}
            for r in ratings.filter(score__lte=2).order_by("-created_at")[:10]]
-    return {"days": days, "since": timezone.localtime(since, TZ).strftime("%d.%m.%Y"), "rows": rows, "totals": totals, "low": low, "sla_minutes": SLA_MINUTES}
+    return {"days": days, "since": timezone.localtime(since, TZ).strftime("%d.%m.%Y"), "until": timezone.localtime(now - timedelta(microseconds=1), TZ).strftime("%d.%m.%Y"), "rows": rows, "totals": totals, "low": low, "sla_minutes": SLA_MINUTES}

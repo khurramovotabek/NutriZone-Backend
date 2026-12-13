@@ -300,12 +300,23 @@ def _report_range(request) -> str:
     return key if key in REPORT_RANGES else "30d"
 
 
+def _picked_period(request):
+    """The page's period from the shared bar (?p= preset or ?p=custom&from=&to=), 30 days by default."""
+    from apps.platform.infrastructure import period_filter
+
+    return period_filter.from_request(request, default="30d")
+
+
 @staff_member_required
 def reports_view(request):
-    key = _report_range(request)
+    from apps.platform.infrastructure import period_filter
+
+    bp = _picked_period(request)
+    key = bp.key
     period = ReportPeriod.last_n_days(30, "Last 30 Days")
-    aggregator = ReportsAggregator(period, key)
+    aggregator = ReportsAggregator(period, ba_period=bp)
     info = aggregator.period_info()
+    period_query = period_filter.period_params(bp)
 
     context = {
         **admin.site.each_context(request),
@@ -313,6 +324,8 @@ def reports_view(request):
         "period_label": f"{_(info['title'])} · {info['range']}",
         "period": info,
         "range_key": key,
+        "period_query": period_query,
+        "period_bar": period_filter.bar(request, bp),
         "ranges": [(k, _(v)) for k, v in REPORT_RANGES.items()],
         "last_updated": timezone.now(),
         "sales": _safe("sales", aggregator.sales_report),
@@ -349,7 +362,7 @@ def sales_report_excel_export(request):
     from openpyxl.styles import Font
 
     period = ReportPeriod.last_n_days(30, "Last 30 Days")
-    aggregator = ReportsAggregator(period, _report_range(request) if request.GET.get("p") else None)
+    aggregator = ReportsAggregator(period, ba_period=_picked_period(request)) if (request.GET.get("p") or request.GET.get("from")) else ReportsAggregator(period)
     sales = aggregator.sales_report()
 
     workbook = Workbook()
@@ -450,7 +463,7 @@ def report_section_excel_export(request, section: str):
 
     title, get_report_data = _SECTION_REPORT_EXPORTERS[section]
     period = ReportPeriod.last_n_days(30, "Last 30 Days")
-    aggregator = ReportsAggregator(period, _report_range(request) if request.GET.get("p") else None)
+    aggregator = ReportsAggregator(period, ba_period=_picked_period(request)) if (request.GET.get("p") or request.GET.get("from")) else ReportsAggregator(period)
     data = get_report_data(aggregator)
 
     workbook = Workbook()
@@ -499,6 +512,15 @@ def _server_status(request):
     return server_status_view(request)
 
 
+def _sales_history(name: str):
+    def view(request):
+        from apps.platform.infrastructure import sales_history_view
+
+        return getattr(sales_history_view, name)(request)
+
+    return view
+
+
 def _get_urls_with_reports():
     from django.urls import path
 
@@ -525,6 +547,8 @@ def _get_urls_with_reports():
         path("analytics/", _analytics_view, name="nz_analytics"),
         path("analytics/send/", _analytics_send, name="nz_analytics_send"),
         path("analytics/export.xlsx", _analytics_export, name="nz_analytics_export"),
+        path("analytics/sales/", _sales_history("sales_history_view"), name="nz_sales_history"),
+        path("analytics/sales/export.xlsx", _sales_history("sales_history_export_view"), name="nz_sales_history_export"),
         path("reports/", reports_view, name="nz_reports"),
         path("reports/export/sales.xlsx", sales_report_excel_export, name="nz_reports_sales_export"),
         path("reports/export/<str:section>.xlsx", report_section_excel_export, name="nz_reports_section_export"),

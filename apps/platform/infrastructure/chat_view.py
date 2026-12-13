@@ -585,8 +585,10 @@ def chat_report_view(request):
     """Operatorlar hisoboti: per staff member -- answered requests, first-response time, closed chats, ratings."""
     from apps.chat.infrastructure.reports import operator_report
 
-    days = int(request.GET.get("days", 30)) if request.GET.get("days") in ("7", "30", "90") else 30
-    report = operator_report(days)
+    from apps.platform.infrastructure import period_filter
+
+    p = period_filter.from_request(request, default="30d")
+    report = operator_report(start=p.start, end=p.end)
     t = report["totals"]
     stats = [
         {"label": "Javob berilgan murojaat", "value": t["answered"], "tone": "#4f46e5", "icon": "fa-reply"},
@@ -596,8 +598,8 @@ def chat_report_view(request):
         {"label": "Past baho (1–2 ★)", "value": t["low"], "tone": "#dc2626", "icon": "fa-triangle-exclamation", "sub": f"nazoratda: {t['review_open']}",
          "href": reverse("admin:chat_conversationrating_changelist") + "?review_status=open"},
     ]
-    tabs = [{"label": f"{d} kun", "url": f"?days={d}", "on": d == days} for d in (7, 30, 90)]
-    return render(request, "admin/chat_report.html", {**admin.site.each_context(request), "title": "Operatorlar hisoboti", "report": report, "stats": stats, "tabs": tabs,
+    return render(request, "admin/chat_report.html", {**admin.site.each_context(request), "title": "Operatorlar hisoboti", "report": report, "stats": stats,
+                                                      "period_bar": period_filter.bar(request, p),
                                                       "desk": reverse("admin:nz_chat_admin")})
 
 

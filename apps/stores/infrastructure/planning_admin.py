@@ -207,12 +207,19 @@ def reports_view(request):
 
     locations = list(transfer_service.locations())
     current = next((s for s in locations if str(s.id) == request.GET.get("location")), None)
-    try:
-        days = int(request.GET.get("days") or 30)
-    except ValueError:
-        days = 30
-    days = days if days in (7, 30, 90, 180, 365) else 30
-    rep = report_service.build([current.id] if current else None, days)
+    from datetime import timedelta as _td
+
+    from apps.platform.infrastructure import business_analytics as ba
+    from apps.platform.infrastructure import period_filter
+
+    if request.GET.get("days") in ("180", "365") and not request.GET.get("p"):  # old links: half a year / a year
+        today = ba.period("today").first_day
+        period = ba.period("custom", date_from=today - _td(days=int(request.GET["days"]) - 1), date_to=today)
+    else:
+        period = period_filter.from_request(request, default="30d")
+    rep = report_service.build([current.id] if current else None, start=period.start, end=period.end)
+    days = rep["days"]
+    period_query = period_filter.period_params(period)
     tab = request.GET.get("tab") or "all"
     rows = rep["rows"]
     if tab == "dead":
@@ -238,7 +245,7 @@ def reports_view(request):
                        float(r.cost) or None, float(r.value) or None, float(r.sales_value) or None, r.abc if r.sold else ""])
         for col, width in zip("ABCDEFGHIJK", (44, 16, 9, 12, 12, 14, 12, 12, 15, 15, 6)):
             ws.column_dimensions[col].width = width
-        return excel_response(wb, f"{_slug()}_ombor_hisoboti_{days}kun.xlsx")
+        return excel_response(wb, f"{_slug()}_ombor_hisoboti_{period.first_day:%Y%m%d}-{period.last_day:%Y%m%d}.xlsx")
     labels = dict(StockMovementType.choices)
     tones = {"receipt": "#10b981", "sale": "#3b82f6", "return": "#a855f7", "transfer_out": "#f97316", "transfer_in": "#14b8a6", "adjustment": "#64748b",
              "damage": "#ef4444", "expired": "#b91c1c", "write_off": "#be123c"}
@@ -256,5 +263,6 @@ def reports_view(request):
         "rep": rep, "rows": out_rows, "total_rows": len(rows), "flow_in": flow(rep["flow_in"]), "flow_out": flow(rep["flow_out"]),
         "k": {"stock_value": _som(rep["stock_value"]), "cogs": _som(rep["cogs"]), "dead_value": _som(rep["dead_value"]), "loss_value": _som(rep["loss_value"]),
               "abc": {k: {"n": v["n"], "value": _som(v["value"])} for k, v in rep["abc"].items()}},
-        "periods": (7, 30, 90, 180, 365),
+        "period_bar": period_filter.bar(request, period, presets=("7d", "30d", "90d", "this_month", "month", "this_year")),
+        "period_query": period_query,
     })

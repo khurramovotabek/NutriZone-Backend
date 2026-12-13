@@ -1,0 +1,159 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static nza %}
+{# Dashboard → Analitika → Sotuvlar tarixi (apps/platform/infrastructure/sales_history_view.py; numbers: sales_history.build). #}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/css/nutrizone-analytics.css' %}?v=6"><link rel="stylesheet" href="{% static 'admin/css/nutrizone-sales-history.css' %}?v=1">{% endblock %}
+{% block breadcrumbs %}<ol class="breadcrumb"><li class="breadcrumb-item"><a href="{% url 'admin:index' %}">{% translate "Home" %}</a></li><li class="breadcrumb-item"><a href="{{ analytics_url }}">Biznes analitikasi</a></li><li class="breadcrumb-item active">{{ title }}</li></ol>{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content %}
+{% with t=d.totals ch=d.changes %}
+<div class="nza nzsh">
+
+  <header class="nza-hero">
+    <div class="nza-hero-main">
+      <span class="nza-hero-icon"><i class="fas fa-chart-column" aria-hidden="true"></i></span>
+      <div class="nza-hero-text">
+        <p class="nza-eyebrow">NutriZone · Analytics</p>
+        <h2>{{ title }}</h2>
+        <p class="nza-hero-sub"><b>{{ p.title }}</b> · {{ p.range_text }} · {{ grain_label|lower }} bo'yicha</p>
+      </div>
+    </div>
+    <div class="nza-hero-actions">
+      <a class="nza-btn" href="{{ export_url }}"><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
+      <a class="nza-btn" href="{{ analytics_url }}"><i class="fas fa-chart-pie" aria-hidden="true"></i> Biznes analitikasi</a>
+    </div>
+  </header>
+
+  {% include "admin/includes/period_bar.html" with bar=period_bar %}
+
+  {# ------------------------------------------------------------ filters #}
+  <form class="nzsh-filters" method="get" aria-label="Filtrlar">
+    {% if p.key == 'custom' %}<input type="hidden" name="p" value="custom"><input type="hidden" name="from" value="{{ p.first_day|date:'Y-m-d' }}"><input type="hidden" name="to" value="{{ p.last_day|date:'Y-m-d' }}">{% else %}<input type="hidden" name="p" value="{{ p.key }}">{% endif %}
+    <input type="hidden" name="g" value="{{ grain }}">
+    <label class="nzsh-field"><span><i class="fas fa-shuffle" aria-hidden="true"></i> Kanal</span>
+      <select name="channel" onchange="this.form.submit()">{% for k, v in channels.items %}<option value="{{ k }}"{% if f.channel == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+    <label class="nzsh-field"><span><i class="fas fa-store" aria-hidden="true"></i> Filial</span>
+      <select name="store" onchange="this.form.submit()"><option value="">Barcha filiallar</option>{% for s in stores %}<option value="{{ s.id }}"{% if f.store_id == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>
+    <label class="nzsh-field nzsh-wide"><span><i class="fas fa-layer-group" aria-hidden="true"></i> Kategoriya</span>
+      <select name="category" onchange="this.form.submit()"><option value="">Barcha kategoriyalar</option>{% for c in categories %}<option value="{{ c.id }}"{% if f.category_id == c.id %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select></label>
+    <label class="nzsh-field nzsh-wide"><span><i class="fas fa-copyright" aria-hidden="true"></i> Brend</span>
+      <select name="brand" onchange="this.form.submit()"><option value="">Barcha brendlar</option>{% for b in brands %}<option value="{{ b.id }}"{% if f.brand_id == b.id %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
+    <noscript><button type="submit" class="nzpb-go">Qo'llash</button></noscript>
+    {% if f.active %}<a class="nzsh-reset" href="{{ reset_url }}"><i class="fas fa-xmark" aria-hidden="true"></i> Filtrlarni tozalash</a>{% endif %}
+  </form>
+  {% if f.active %}
+  <p class="nzsh-chips">
+    {% if f.channel != 'all' %}<span>{{ channels|get_item:f.channel }}</span>{% endif %}
+    {% if picked.store %}<span>🏪 {{ picked.store }}</span>{% endif %}
+    {% if picked.category %}<span>🗂 {{ picked.category }} (ichidagilar bilan)</span>{% endif %}
+    {% if picked.brand %}<span>©️ {{ picked.brand }}</span>{% endif %}
+    {% if f.by_product %}<em>Kategoriya/brend tanlanganda faqat mos mahsulot qatorlari hisoblanadi.</em>{% endif %}
+  </p>
+  {% endif %}
+
+  {# ------------------------------------------------------------ KPIs #}
+  <section class="nza-kpis" aria-label="Davr jami">
+    <article class="nza-kpi nza-kpi-hero" style="--t:#4f46e5">
+      <div class="nza-kpi-top"><span class="nza-kpi-icon"><i class="fas fa-sack-dollar" aria-hidden="true"></i></span><span class="nza-kpi-label">Tushum</span></div>
+      <strong title="{{ t.revenue|som }}">{{ t.revenue|compact }} <small>so'm</small></strong>
+      <div class="nza-kpi-foot">{{ ch.revenue|trend }}<span>oldin {{ d.prev_totals.revenue|compact }}</span></div>
+    </article>
+    <article class="nza-kpi" style="--t:#0891b2">
+      <div class="nza-kpi-top"><span class="nza-kpi-icon"><i class="fas fa-receipt" aria-hidden="true"></i></span><span class="nza-kpi-label">Xaridlar</span></div>
+      <strong>{{ t.purchases|num }}</strong>
+      <div class="nza-kpi-foot">{{ ch.purchases|trend }}<span>oldin {{ d.prev_totals.purchases|num }}</span></div>
+    </article>
+    <article class="nza-kpi" style="--t:#16a34a">
+      <div class="nza-kpi-top"><span class="nza-kpi-icon"><i class="fas fa-basket-shopping" aria-hidden="true"></i></span><span class="nza-kpi-label">O'rtacha chek</span></div>
+      <strong>{{ t.average|compact }} <small>so'm</small></strong>
+      <div class="nza-kpi-foot">{{ ch.average|trend }}<span>oldin {{ d.prev_totals.average|compact }}</span></div>
+    </article>
+    <article class="nza-kpi" style="--t:#f59e0b">
+      <div class="nza-kpi-top"><span class="nza-kpi-icon"><i class="fas fa-boxes-stacked" aria-hidden="true"></i></span><span class="nza-kpi-label">Sotilgan dona</span></div>
+      <strong>{{ t.units|num }}</strong>
+      <div class="nza-kpi-foot">{{ ch.units|trend }}<span>oldin {{ d.prev_totals.units|num }}</span></div>
+    </article>
+    <article class="nza-kpi" style="--t:#ec4899">
+      <div class="nza-kpi-top"><span class="nza-kpi-icon"><i class="fas fa-users" aria-hidden="true"></i></span><span class="nza-kpi-label">Mijozlar</span></div>
+      <strong>{{ t.customers|num }}</strong>
+      <div class="nza-kpi-foot">{{ ch.customers|trend }}<span>tanilgan xaridorlar</span></div>
+    </article>
+    <article class="nza-kpi" style="--t:#8b5cf6">
+      <div class="nza-kpi-top"><span class="nza-kpi-icon"><i class="fas fa-scale-balanced" aria-hidden="true"></i></span><span class="nza-kpi-label">Kanallar</span></div>
+      <strong class="nzsh-split">{{ t.pos|compact }} <small>do'kon</small> · {{ t.online|compact }} <small>onlayn</small></strong>
+      <div class="nza-kpi-foot"><span>{{ grain_label|lower }}ga o'rtacha {{ d.per_bucket|compact }}</span></div>
+    </article>
+  </section>
+
+  {# ------------------------------------------------------------ chart #}
+  <section class="nza-grid">
+    <article class="nza-card">
+      <div class="nza-card-head">
+        <h3><i class="fas fa-chart-column" aria-hidden="true"></i> Tushum — {{ grain_label|lower }} bo'yicha</h3>
+        <span class="nza-legend"><i style="--c:#4f46e5"></i>Do'konlar <i style="--c:#06b6d4"></i>Onlayn <i class="is-line" style="--c:#f59e0b"></i>Oldingi davr</span>
+      </div>
+      {% if d.best %}<p class="nza-muted nzsh-insight"><i class="fas fa-trophy" aria-hidden="true"></i> Eng kuchli {{ grain_label|lower }}: <b>{{ d.best.label }}</b> — {{ d.best.revenue|som }} · savdo bo'lgan: {{ d.active_buckets }} / {{ d.buckets }}</p>{% endif %}
+      <div class="nza-chart nzsh-chart"><canvas id="nza-revenue" role="img" aria-label="Tushum grafigi"></canvas></div>
+    </article>
+  </section>
+
+  {# ------------------------------------------------------------ table #}
+  <section class="nza-card nzsh-tablecard">
+    <div class="nza-card-head"><h3><i class="fas fa-table-list" aria-hidden="true"></i> Sotuvlar jadvali</h3><span class="nza-muted">yangidan eskiga · «Onlayn buyurtma» — shu {{ grain_label|lower }}da berilgan buyurtmalar (yetkazilmaganlari ham)</span></div>
+    <div class="nzsh-scroll">
+      <table class="nzsh-table">
+        <thead><tr><th scope="col">{{ grain_label }}</th><th scope="col" class="num">Tushum</th><th scope="col" class="num">Do'konlar</th><th scope="col" class="num">Onlayn</th><th scope="col" class="num">Xaridlar</th><th scope="col" class="num">Dona</th><th scope="col" class="num">O'rtacha chek</th><th scope="col" class="num">Mijozlar</th><th scope="col" class="num">Onlayn buyurtma</th><th scope="col" class="num">Oldingi davrga</th></tr></thead>
+        <tbody>
+          {% for r in rows_desc %}
+          <tr{% if not r.revenue %} class="is-zero"{% endif %}>
+            <th scope="row">{{ r.label }}</th>
+            <td class="num"><div class="nzsh-cellbar"><span style="width:{{ r.bar }}%"></span><b>{{ r.revenue|num }}</b></div></td>
+            <td class="num">{{ r.pos|num }}</td><td class="num">{{ r.online|num }}</td>
+            <td class="num">{{ r.purchases }}</td><td class="num">{{ r.units }}</td><td class="num">{{ r.average|num }}</td><td class="num">{{ r.customers }}</td><td class="num">{{ r.placed }}</td>
+            <td class="num">{{ r.change|trend }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><th scope="row">Jami</th><td class="num"><b>{{ t.revenue|num }}</b></td><td class="num">{{ t.pos|num }}</td><td class="num">{{ t.online|num }}</td><td class="num">{{ t.purchases }}</td><td class="num">{{ t.units }}</td><td class="num">{{ t.average|num }}</td><td class="num">{{ t.customers }}</td><td class="num"></td><td class="num">{{ ch.revenue|trend }}</td></tr></tfoot>
+      </table>
+    </div>
+  </section>
+
+  {# ------------------------------------------------------------ breakdowns #}
+  <section class="nza-grid nza-grid-2">
+    <article class="nza-card">
+      <div class="nza-card-head"><h3><i class="fas fa-fire" aria-hidden="true"></i> Top mahsulotlar</h3></div>
+      {% if d.top %}
+      <ol class="nza-products">
+        {% for x in d.top %}
+        <li>
+          <span class="nza-thumb">{% if x.image %}<img src="{{ x.image }}" alt="">{% else %}<i class="fas fa-box" aria-hidden="true"></i>{% endif %}</span>
+          <div class="nza-prod-body"><b>{{ x.name }}</b><small>{% if x.size %}{{ x.size }} · {% endif %}{{ x.units }} dona</small><div class="nza-bar nza-bar-thin"><span style="width:{{ x.share }}%"></span></div></div>
+          <strong>{{ x.revenue|som }}</strong>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}<p class="nza-empty">Bu davrda mos sotuv yo'q.</p>{% endif %}
+    </article>
+    <div class="nzsh-stack">
+      <article class="nza-card">
+        <div class="nza-card-head"><h3><i class="fas fa-store" aria-hidden="true"></i> Filiallar va kanallar</h3></div>
+        {% if d.stores %}<ul class="nzsh-shares">{% for x in d.stores %}<li><span>{{ x.name }}</span><div class="nza-bar nza-bar-thin"><span style="width:{{ x.share|floatformat:0 }}%"></span></div><b>{{ x.revenue|compact }}</b><em>{{ x.share|pct }}</em></li>{% endfor %}</ul>{% else %}<p class="nza-empty">Ma'lumot yo'q.</p>{% endif %}
+      </article>
+      <article class="nza-card">
+        <div class="nza-card-head"><h3><i class="fas fa-layer-group" aria-hidden="true"></i> Kategoriyalar</h3></div>
+        {% if d.categories %}<ul class="nzsh-shares">{% for x in d.categories %}<li><span>{{ x.name }}</span><div class="nza-bar nza-bar-thin"><span style="width:{{ x.share|floatformat:0 }}%"></span></div><b>{{ x.revenue|compact }}</b><em>{{ x.share|pct }}</em></li>{% endfor %}</ul>{% else %}<p class="nza-empty">Ma'lumot yo'q.</p>{% endif %}
+      </article>
+      <article class="nza-card">
+        <div class="nza-card-head"><h3><i class="fas fa-copyright" aria-hidden="true"></i> Brendlar</h3></div>
+        {% if d.brands %}<ul class="nzsh-shares">{% for x in d.brands %}<li><span>{{ x.name }}</span><div class="nza-bar nza-bar-thin"><span style="width:{{ x.share|floatformat:0 }}%"></span></div><b>{{ x.revenue|compact }}</b><em>{{ x.share|pct }}</em></li>{% endfor %}</ul>{% else %}<p class="nza-empty">Ma'lumot yo'q.</p>{% endif %}
+      </article>
+    </div>
+  </section>
+
+  <p class="nza-note"><i class="fas fa-circle-info" aria-hidden="true"></i> Tushum = kassa cheklari (qaytarishlarsiz) + yetkazilgan/yakunlangan onlayn buyurtmalar, sotuv vaqti bo'yicha (chek yopilgan / buyurtma berilgan vaqt). Biznes analitikasi va analitika boti bilan bir xil formula.</p>
+</div>
+{% endwith %}
+{{ chart_json|json_script:"nza-data" }}
+<script src="{% static 'admin/vendor/chartjs/chart.umd.js' %}"></script>
+<script src="{% static 'admin/js/nutrizone-analytics.js' %}?v=2"></script>
+{% endblock %}

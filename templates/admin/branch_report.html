@@ -9,7 +9,7 @@
   <header class="nzp-hero">
     <div class="nzp-hero-main">
       <span class="nzp-hero-icon" style="--c:#4f46e5"><i class="fas fa-store" aria-hidden="true"></i></span>
-      <div><h2>{{ title }}</h2><p>{{ report.since }} dan buyon har bir filial: qancha onlayn buyurtma berildi, qanchalik tez qabul qilindi, nechtasi yakunlandi, qaytarildi yoki omborga qaytarildi.</p></div>
+      <div><h2>{{ title }}</h2><p>{{ report.since }} – {{ report.until }}: har bir filial: qancha onlayn buyurtma berildi, qanchalik tez qabul qilindi, nechtasi yakunlandi, qaytarildi yoki omborga qaytarildi.</p></div>
     </div>
     <div class="nzp-hero-actions">
       <a class="nzp-btn nzp-btn-ghost" href="{{ export_url }}" download><i class="fas fa-file-excel" aria-hidden="true"></i> Excel</a>
@@ -17,15 +17,14 @@
     </div>
   </header>
 
+  {% include "admin/includes/period_bar.html" with bar=period_bar %}
+
   <div class="nzi-stats">
     {% for s in stats %}
     <div class="nzi-stat" style="--t:{{ s.tone }}"><i class="fas {{ s.icon }}" aria-hidden="true"></i><div><b>{{ s.value }}</b><span>{{ s.label }}</span>{% if s.sub %}<small>{{ s.sub }}</small>{% endif %}</div></div>
     {% endfor %}
   </div>
 
-  <div class="nzi-toolbar">
-    <nav class="nzp-tabs" aria-label="Davr">{% for t in tabs %}<a href="{{ t.url }}" class="nzp-tab{% if t.on %} on{% endif %}" style="--t:#4f46e5">{{ t.label }}</a>{% endfor %}</nav>
-  </div>
 
   <section class="nzr-card">
     <h3><i class="fas fa-chart-column" aria-hidden="true"></i> Filiallarga berilgan buyurtmalar — kunlar bo'yicha</h3>

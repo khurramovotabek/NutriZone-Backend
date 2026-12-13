@@ -178,6 +178,7 @@ JAZZMIN_SETTINGS = {
         # Analitika -- every report in one section. Not an app: Jazzmin turns a custom_links key that is no installed app into its own sidebar group, named by the key.
         "Analitika": [
             {"name": _("Biznes analitikasi"), "url": "admin:nz_analytics", "icon": "fas fa-chart-pie", "permissions": ["ordering.view_ordermodel", "pos.view_salemodel"]},
+            {"name": _("Sotuvlar tarixi"), "url": "admin:nz_sales_history", "icon": "fas fa-chart-column", "permissions": ["ordering.view_ordermodel", "pos.view_salemodel"]},
             {"name": _("Hisobotlar"), "url": "admin:nz_reports", "icon": "fas fa-file-invoice-dollar", "permissions": ["ordering.view_ordermodel"]},
             {"name": _("Sotuv rejasi"), "url": "admin:nz_sales_plan", "icon": "fas fa-bullseye", "permissions": ["ordering.view_ordermodel", "pos.view_salemodel"]},
             {"name": _("Filial hisoboti"), "url": "admin:nz_branch_report", "icon": "fas fa-store", "permissions": ["ordering.view_ordermodel"]},

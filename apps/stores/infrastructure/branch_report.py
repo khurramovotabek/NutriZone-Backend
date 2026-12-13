@@ -39,15 +39,19 @@ def fmt_minutes(m: float | None) -> str:
     return f"{m / 60:.1f} soat" if m < 60 * 48 else f"{m / 1440:.1f} kun"
 
 
-def branch_report(days: int = 30, store_id: int | None = None) -> dict:
-    """Every branch's row + network totals. With `store_id`, the daily series and the hand-back list are that branch's only."""
+def branch_report(days: int = 30, store_id: int | None = None, start=None, end=None) -> dict:
+    """Every branch's row + network totals. With `store_id`, the daily series and the hand-back list are that branch's only.
+    `start`/`end` (aware datetimes, end exclusive) pick any window (the Dashboard period bar); else the last `days` days."""
     from apps.ordering.infrastructure.models import OrderLineItemModel, OrderModel, OrderReturnModel, OrderStatusHistoryEntryModel
     from apps.stores.infrastructure.models import Store, StoreKind, StoreOrderLog
 
     now = timezone.now()
-    since = now - timedelta(days=days)
+    until = end or now
+    since = start or now - timedelta(days=days)
+    if start is not None:
+        days = max(1, (timezone.localtime(until - timedelta(microseconds=1), TZ).date() - timezone.localtime(since, TZ).date()).days + 1)
     branches = list(Store.objects.filter(kind=StoreKind.STORE).order_by("name"))
-    orders = list(OrderModel.objects.filter(fulfilment_store_id__in=[b.id for b in branches], store_assigned_at__gte=since))
+    orders = list(OrderModel.objects.filter(fulfilment_store_id__in=[b.id for b in branches], store_assigned_at__gte=since, store_assigned_at__lt=until))
     by_store: dict = defaultdict(list)
     for o in orders:
         by_store[o.fulfilment_store_id].append(o)
@@ -59,7 +63,7 @@ def branch_report(days: int = 30, store_id: int | None = None) -> dict:
     expr = ExpressionWrapper(F("unit_price_amount") * F("quantity") - F("discount_amount") + F("tax_amount"), output_field=DecimalField(max_digits=16, decimal_places=2))
     totals_by_order = dict(OrderLineItemModel.objects.filter(order__in=[o for o in orders if o.status in DONE], status="active")
                            .values("order_id").annotate(t=Sum(expr)).values_list("order_id", "t"))
-    logs = list(StoreOrderLog.objects.filter(created_at__gte=since, store__in=branches))
+    logs = list(StoreOrderLog.objects.filter(created_at__gte=since, created_at__lt=until, store__in=branches))
     assigned_log = defaultdict(int)
     handed_back = defaultdict(list)
     for log in logs:
@@ -111,8 +115,8 @@ def branch_report(days: int = 30, store_id: int | None = None) -> dict:
         if store_id is not None and o.fulfilment_store_id != store_id:
             continue
         per_day[timezone.localtime(o.store_assigned_at, TZ).date()] += 1
-    today = timezone.localtime(now, TZ).date()
-    span = min(days, 31)
+    today = timezone.localtime(until - timedelta(microseconds=1), TZ).date()
+    span = min(days, 92)
     series = [{"date": today - timedelta(days=i), "n": per_day.get(today - timedelta(days=i), 0)} for i in range(span - 1, -1, -1)]
     peak = max((d["n"] for d in series), default=0) or 1
     for d in series:
@@ -132,7 +136,7 @@ def branch_report(days: int = 30, store_id: int | None = None) -> dict:
     recent_backs = sorted((l for sid, ls in handed_back.items() if store_id is None or sid == store_id for l in ls), key=lambda l: l.created_at, reverse=True)[:10]
     for log in recent_backs:
         log.when = timezone.localtime(log.created_at, TZ).strftime("%d.%m.%Y %H:%M")  # server time is UTC
-    return {"days": days, "since": timezone.localtime(since, TZ).strftime("%d.%m.%Y"), "rows": rows, "totals": totals, "series": series,
+    return {"days": days, "since": timezone.localtime(since, TZ).strftime("%d.%m.%Y"), "until": today.strftime("%d.%m.%Y"), "rows": rows, "totals": totals, "series": series,
             "hand_backs": recent_backs, "sla": ACCEPT_SLA_MIN}
 
 
@@ -142,8 +146,11 @@ def branch_report_view(request):
     from django.shortcuts import render
     from django.urls import reverse
 
-    days = _days(request)
-    report = branch_report(days)
+    from apps.platform.infrastructure import period_filter
+
+    p = period_filter.from_request(request, default="30d")
+    report = branch_report(start=p.start, end=p.end)
+    days = report["days"]
     t = report["totals"]
     som = lambda v: f"{int(v):,}".replace(",", " ")  # noqa: E731
     stats = [
@@ -153,10 +160,11 @@ def branch_report_view(request):
         {"label": "Qaytarilgan / bekor", "value": t["returned"] + t["cancelled"], "tone": "#dc2626" if t["returned"] + t["cancelled"] else "#64748b", "icon": "fa-rotate-left", "sub": f"qaytarilgan {t['returned']} · bekor {t['cancelled']}"},
         {"label": "Omborga qaytarilgan", "value": t["handed_back"], "tone": "#d97706" if t["handed_back"] else "#64748b", "icon": "fa-warehouse", "sub": "filial ololmagan buyurtmalar"},
     ]
-    tabs = [{"label": f"{d} kun", "url": f"?days={d}", "on": d == days} for d in (7, 30, 90)]
+    tabs = []
     return render(request, "admin/branch_report.html", {**admin.site.each_context(request), "title": "Filial hisoboti", "report": report, "stats": stats, "tabs": tabs,
                                                         "orders_url": reverse("admin:ordering_ordermodel_changelist"), "board_url": reverse("admin:ordering_ordermodel_board"),
-                                                        "export_url": reverse("admin:nz_branch_report_xlsx") + f"?days={days}"})
+                                                        "period_bar": period_filter.bar(request, p),
+                                                        "export_url": reverse("admin:nz_branch_report_xlsx") + "?" + period_filter.period_params(p)})
 
 
 def _days(request) -> int:
@@ -172,8 +180,11 @@ def branch_report_xlsx(request):
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
 
-    days = _days(request)
-    report = branch_report(days)
+    from apps.platform.infrastructure import period_filter
+
+    p = period_filter.from_request(request, default="30d")
+    report = branch_report(start=p.start, end=p.end)
+    days = report["days"]
     head_font, head_fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="4F46E5")
 
     def header(ws, cols):
@@ -192,7 +203,7 @@ def branch_report_xlsx(request):
     wb = Workbook()
     ws = wb.active
     ws.title = "Filiallar"
-    ws.append([f"Filial hisoboti — {report['since']} dan, {days} kun"])
+    ws.append([f"Filial hisoboti — {report['since']} – {report['until']} ({days} kun)"])
     ws["A1"].font = Font(bold=True, size=14)
     ws.append([f"Tuzildi: {timezone.localtime(timezone.now(), TZ).strftime('%d.%m.%Y %H:%M')} (Toshkent)"])
     ws.append([])
@@ -228,8 +239,7 @@ def branch_report_xlsx(request):
     ws = wb.create_sheet("Omborga qaytarishlar")
     header(ws, ["Vaqt", "Filial", "Buyurtma", "Sabab", "Kim"])
     from apps.stores.infrastructure.models import StoreOrderLog
-    since = timezone.now() - timedelta(days=days)
-    for log in StoreOrderLog.objects.filter(event=StoreOrderLog.HANDED_BACK, created_at__gte=since).select_related("store").order_by("-created_at"):
+    for log in StoreOrderLog.objects.filter(event=StoreOrderLog.HANDED_BACK, created_at__gte=p.start, created_at__lt=p.end).select_related("store").order_by("-created_at"):
         ws.append([timezone.localtime(log.created_at, TZ).strftime("%d.%m.%Y %H:%M"), log.store.name, log.order_number, log.reason, log.actor])
     widths(ws, [18, 30, 18, 50, 28])
 

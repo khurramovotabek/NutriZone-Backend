@@ -27,12 +27,11 @@
       </p>
     </div>
     <div class="nzr-hero-tools">
-      <nav class="nzx-range" aria-label="{% translate 'Davr' %}">
-        {% for key, label in ranges %}<a href="?p={{ key }}" class="{% if key == range_key %}on{% endif %}">{{ label }}</a>{% endfor %}
-      </nav>
-      <a class="nzr-btn" href="{% url 'admin:nz_reports_sales_export' %}?p={{ range_key }}"><i class="fas fa-file-excel" aria-hidden="true"></i> {% translate "Export to Excel" %}</a>
+      <a class="nzr-btn" href="{% url 'admin:nz_sales_history' %}?{{ period_query }}"><i class="fas fa-chart-column" aria-hidden="true"></i> Sotuvlar tarixi</a>
+      <a class="nzr-btn" href="{% url 'admin:nz_reports_sales_export' %}?{{ period_query }}"><i class="fas fa-file-excel" aria-hidden="true"></i> {% translate "Export to Excel" %}</a>
     </div>
   </header>
+  {% include "admin/includes/period_bar.html" with bar=period_bar %}
 
   {# ---------------- Sales ---------------- #}
   {% if sales.ok %}{% with s=sales.data %}
@@ -80,7 +79,7 @@
     {# ---------------- Best sellers ---------------- #}
     <section class="nz-card nzr-card nzr-span-2">
       <header class="nzr-head"><h3><i class="fas fa-trophy" aria-hidden="true"></i> {% translate "Top Products" %}</h3>
-        {% if products.ok %}<a class="nzr-link" href="{% url 'admin:nz_reports_section_export' 'products' %}?p={{ range_key }}"><i class="fas fa-download"></i> Excel</a>{% endif %}</header>
+        {% if products.ok %}<a class="nzr-link" href="{% url 'admin:nz_reports_section_export' 'products' %}?{{ period_query }}"><i class="fas fa-download"></i> Excel</a>{% endif %}</header>
       {% if products.ok and products.data.top_products %}
       <ol class="nzr-rank">
         {% for t in products.data.top_products %}
@@ -151,7 +150,7 @@
     {# ---------------- Regions ---------------- #}
     <section class="nz-card nzr-card">
       <header class="nzr-head"><h3><i class="fas fa-map-location-dot" aria-hidden="true"></i> {% translate "Hududlar" %}</h3>
-        <a class="nzr-link" href="{% url 'admin:index' %}?p={{ range_key }}#nz-regions">{% translate "Xarita" %} →</a></header>
+        <a class="nzr-link" href="{% url 'admin:index' %}?p={% if range_key == 'custom' %}30d{% else %}{{ range_key }}{% endif %}#nz-regions">{% translate "Xarita" %} →</a></header>
       {% if regions.ok and regions.data.rows %}
       <ul class="nzr-bars is-teal">{% for r in regions.data.rows %}<li><span>{{ r.name }}<small>{{ r.orders }} {% translate "xarid" %}</small></span><b>{{ r.revenue|compact }}</b><i style="--w:{{ r.share|floatformat:0 }}%"></i><em>{{ r.share|pct }}</em></li>{% endfor %}</ul>
       {% else %}<p class="nz-empty-state">{% translate "Bu davrda savdo yo'q" %}</p>{% endif %}

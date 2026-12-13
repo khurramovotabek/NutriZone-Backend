@@ -59,11 +59,15 @@ class Row:
         return self.on_hand > 0 and self.sold == 0
 
 
-def build(store_ids=None, days: int = 30) -> dict:
+def build(store_ids=None, days: int = 30, start=None, end=None) -> dict:
+    """`start`/`end` (aware, end exclusive) pick any window -- sales per day are over its own length; else the last `days`."""
     from apps.stores.infrastructure.count_service import cost_map
 
-    since = timezone.now() - timedelta(days=days)
-    moves = StockMovement.objects.filter(created_at__gte=since)
+    until = end or timezone.now()
+    since = start or until - timedelta(days=days)
+    if start is not None:
+        days = max(1, round((until - since).total_seconds() / 86400))
+    moves = StockMovement.objects.filter(created_at__gte=since, created_at__lt=until)
     stocks = StoreProductStock.objects.filter(quantity__gt=0)
     if store_ids is not None:
         moves = moves.filter(store_id__in=list(store_ids))

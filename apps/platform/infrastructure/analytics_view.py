@@ -103,8 +103,9 @@ def analytics_view(request):
 
     if not can_view(request.user):
         raise PermissionDenied
-    key = request.GET.get("p", "today")
-    p = ba.period(key, date_from=request.GET.get("from"), date_to=request.GET.get("to"))
+    from apps.platform.infrastructure import period_filter
+
+    p = period_filter.from_request(request, default="today")
     stores, store = _store_choice(request)
     r = ba.build(p, store_ids=[store.id] if store else None)
     base = reverse("admin:nz_analytics")
@@ -114,6 +115,8 @@ def analytics_view(request):
         **admin.site.each_context(request),
         "title": "Biznes analitikasi",
         "r": r, "p": p, "tabs": tabs, "stores": stores, "store": store,
+        "period_bar": period_filter.bar(request, p),
+        "history_url": f"{reverse('admin:nz_sales_history')}?{period_filter.period_params(p)}" + (f"&store={store.id}" if store else ""),
         "custom_from": p.first_day.isoformat() if p.key == "custom" else "", "custom_to": p.last_day.isoformat() if p.key == "custom" else "",
         "chart_data": _chart_data(r),
         "heat": _heat_rows(r),
@@ -169,7 +172,9 @@ def analytics_export_view(request):
 
     if not can_view(request.user):
         raise PermissionDenied
-    p = ba.period(request.GET.get("p", "today"), date_from=request.GET.get("from"), date_to=request.GET.get("to"))
+    from apps.platform.infrastructure import period_filter
+
+    p = period_filter.from_request(request, default="today")
     _stores, store = _store_choice(request)
     r = ba.build(p, store_ids=[store.id] if store else None)
     wb = Workbook()

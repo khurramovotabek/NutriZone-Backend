@@ -25,29 +25,20 @@
     </div>
   </header>
 
-  {# ------------------------------------------------------------ period #}
+  {# ------------------------------------------------------------ period (shared bar: period_filter.py) + branch #}
+  {% include "admin/includes/period_bar.html" with bar=period_bar %}
   <div class="nza-toolbar">
-    <nav class="nza-tabs" aria-label="Davr">
-      {% for t in tabs %}<a href="{{ t.url }}" class="nza-tab{% if t.on %} is-on{% endif %}"{% if t.on %} aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}
-    </nav>
     <form class="nza-store{% if store %} is-on{% endif %}" method="get">
-      <input type="hidden" name="p" value="{{ p.key }}">{% if p.key == 'custom' %}<input type="hidden" name="from" value="{{ custom_from }}"><input type="hidden" name="to" value="{{ custom_to }}">{% endif %}
+      {% for k, v in period_bar.hidden %}{% if k != 'store' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+      {% if p.key == 'custom' %}<input type="hidden" name="p" value="custom"><input type="hidden" name="from" value="{{ custom_from }}"><input type="hidden" name="to" value="{{ custom_to }}">{% else %}<input type="hidden" name="p" value="{{ p.key }}">{% endif %}
       <i class="fas fa-store" aria-hidden="true"></i>
       <select name="store" aria-label="Filial" onchange="this.form.submit()">
         <option value="">Barcha filiallar</option>
         {% for st in stores %}<option value="{{ st.id }}"{% if store and store.id == st.id %} selected{% endif %}>{{ st.name }}</option>{% endfor %}
       </select>
     </form>
-    <form class="nza-custom{% if p.key == 'custom' %} is-on{% endif %}" method="get">
-      {% if store %}<input type="hidden" name="store" value="{{ store.id }}">{% endif %}
-      <input type="hidden" name="p" value="custom">
-      <input type="date" name="from" value="{{ custom_from }}" aria-label="Boshlanish sanasi" required>
-      <span aria-hidden="true">—</span>
-      <input type="date" name="to" value="{{ custom_to }}" aria-label="Tugash sanasi" required>
-      <button type="submit">Ko'rsatish</button>
-    </form>
+    <a class="nza-link" href="{{ history_url }}"><i class="fas fa-chart-column" aria-hidden="true"></i> Sotuvlar tarixi (kun / hafta / oy) →</a>
   </div>
-  <p class="nza-compare"><i class="fas fa-code-compare" aria-hidden="true"></i> Taqqoslash: {{ p.compare_label }}</p>
 
   {# ------------------------------------------------------------ KPIs #}
   {% if ov %}

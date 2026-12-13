@@ -59,9 +59,10 @@ class ReportsAggregator:
     2026-11-16 this page counted only online orders in status "completed" and showed 0 while the business sold.)
     """
 
-    def __init__(self, period: ReportPeriod, range_key: str | None = None) -> None:
+    def __init__(self, period: ReportPeriod, range_key: str | None = None, ba_period=None) -> None:
         self._period = period
         self._range_key = range_key
+        self._ba_period = ba_period  # a business_analytics.Period picked on the page (preset or custom range)
         self._cache: dict = {}
 
     # ------------------------------------------------------------ shared period data
@@ -69,7 +70,9 @@ class ReportsAggregator:
         if "ba" not in self._cache:
             from apps.platform.infrastructure import business_analytics as ba
 
-            if self._range_key:
+            if self._ba_period is not None:
+                bp = self._ba_period
+            elif self._range_key:
                 bp = ba.period(self._range_key)
             else:  # an explicit ReportPeriod (tests, exports): the same window, Analitika formula
                 p = self._period
