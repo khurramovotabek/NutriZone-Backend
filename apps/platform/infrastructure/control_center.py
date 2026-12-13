@@ -13,6 +13,7 @@ Operational incidents (closed automatically once the cause is gone):
   shift_missing    a working branch kassa (has a PIN, sold in the last 14 days) is not open N minutes after opening time
   shift_overdue    a shift has been open longer than N hours (forgotten Z-report)
   late_order       an online order stuck in confirmed / packing (ordering admin LATE_HOURS)
+  unconfirmed_order an online order the operator has not confirmed (pending_payment) UNCONFIRMED_HOURS after checkout
   payment_errors   the payment callbacks answered with a server error >= N times in 30 minutes
 
 Every finding has a unique key, so re-running the scan (or two workers) never duplicates it, and the facts are frozen
@@ -54,6 +55,7 @@ KINDS = {
     "shift_missing": ("🔒", "Smena ochilmagan"),
     "shift_overdue": ("⏰", "Smena yopilmagan"),
     "late_order": ("🚚", "Kechikayotgan buyurtma"),
+    "unconfirmed_order": ("☎️", "Tasdiqlanmagan buyurtma"),
     "payment_errors": ("💳", "To'lov tizimi xatosi"),
     "job_failing": ("⚙️", "Fon vazifasi ishlamayapti"),
     "low_stock": ("📦", "Minimal qoldiqdan past"),
@@ -61,13 +63,17 @@ KINDS = {
     "expiry": ("⏳", "Yaroqlilik muddati"),
 }
 GROUPS = {"risk": ("big_discount", "quick_refund", "refund_burst", "void_burst", "cash_difference"),
-          "ops": ("shift_missing", "shift_overdue", "late_order", "payment_errors", "job_failing"),
+          "ops": ("shift_missing", "shift_overdue", "late_order", "unconfirmed_order", "payment_errors", "job_failing"),
           "stock": ("low_stock", "stock_forecast", "expiry")}
-AUTO_RESOLVED = ("shift_missing", "shift_overdue", "late_order", "low_stock", "stock_forecast", "expiry", "job_failing")
+AUTO_RESOLVED = ("shift_missing", "shift_overdue", "late_order", "unconfirmed_order", "low_stock", "stock_forecast", "expiry", "job_failing")
 # a stock problem that comes back after it was fixed is news again: its (resolved) row is re-opened and re-sent
 REOPENABLE = ("low_stock", "stock_forecast", "job_failing")
 JOB_FAIL_STREAK = 3  # a background job failing this many runs in a row is an incident (one bad run is often a network blip)
 EXPIRY_TIERS = (30, 60, 90)
+# a checkout the operator has not confirmed (call + confirm) this long is a sale about to be lost; a day is critical.
+# 2026-12-13: 8 such orders sat 0-21 days with no alert -- late_order only watches confirmed/packing orders.
+UNCONFIRMED_HOURS = 2
+UNCONFIRMED_CRITICAL_HOURS = 24
 SNOOZE = timedelta(hours=24)  # "Ko'rildi" on a stock problem that is still there silences it for a day
 
 
@@ -339,6 +345,30 @@ def rule_late_orders(cfg, now, stores) -> list[Finding]:
     return out
 
 
+def rule_unconfirmed_orders(cfg, now, stores) -> list[Finding]:
+    from apps.ordering.infrastructure.models import OrderModel
+    from apps.platform.infrastructure.business_analytics import duration
+
+    line_total = ExpressionWrapper(F("lines__unit_price_amount") * F("lines__quantity") - F("lines__discount_amount") + F("lines__tax_amount"),
+                                   output_field=DecimalField(max_digits=16, decimal_places=2))
+    out = []
+    rows = (OrderModel.objects.filter(is_archived=False, status="pending_payment", placed_at__lt=now - timedelta(hours=UNCONFIRMED_HOURS))
+            .exclude(channel="pos")
+            .annotate(total_amount=Sum(line_total, filter=Q(lines__status="active")))
+            .order_by("placed_at")
+            .values("id", "order_number", "placed_at", "fulfilment_store_id", "shipping_recipient_name", "shipping_phone", "shipping_city", "total_amount")[:50])
+    for o in rows:
+        waited = int((now - o["placed_at"]).total_seconds() // 60)
+        out.append(_finding(
+            f"unconfirmed_order:{o['id']}", "unconfirmed_order", "critical" if waited >= UNCONFIRMED_CRITICAL_HOURS * 60 else "warning",
+            f"{o['order_number']}: {duration(waited)} tasdiqlanmagan",
+            [("Mijoz", o["shipping_recipient_name"] or "—"), ("Telefon", o["shipping_phone"] or "—"), ("Shahar", o["shipping_city"] or "—"),
+             ("Summa", som(o["total_amount"])), ("Berilgan", _local(o["placed_at"]).strftime("%d.%m %H:%M")),
+             ("Nima qilish kerak", "Mijozga qo'ng'iroq qilib, buyurtmani tasdiqlang yoki bekor qiling")],
+            now, _known_store(stores, o["fulfilment_store_id"]), _url("admin:ordering_ordermodel_change", o["id"])))
+    return out
+
+
 def rule_payment_errors(cfg, now, stores) -> list[Finding]:
     from apps.payment.infrastructure.models import PaymentCallbackLog
 
@@ -472,7 +502,7 @@ def stock_rules(cfg, now, stores) -> list[Finding]:
 
 
 RISK_RULES = (rule_big_discount, rule_quick_refund, rule_refund_burst, rule_void_burst, rule_cash_difference)
-OPS_RULES = (rule_shift_overdue, rule_shift_missing, rule_late_orders, rule_payment_errors, rule_jobs_failing, stock_rules)
+OPS_RULES = (rule_shift_overdue, rule_shift_missing, rule_late_orders, rule_unconfirmed_orders, rule_payment_errors, rule_jobs_failing, stock_rules)
 
 
 # ---------------------------------------------------------------- scan

@@ -350,3 +350,32 @@ class TestStockKeyboard:
         kb = cc.alert_keyboard([a])
         assert kb[0][0]["callback_data"] == f"an:trq:{a.id}"
         assert any(b.get("callback_data") == f"an:ack:{a.id}" for row in kb for b in row)
+
+
+class TestUnconfirmedOrders:
+    def _order(self, hours_ago, status="pending_payment", channel="web"):
+        from apps.ordering.infrastructure.models import OrderModel
+
+        n = OrderModel.objects.count() + 1
+        return OrderModel.objects.create(
+            order_number=f"ORD-UNC{n:05d}", status=status, channel=channel, placed_at=timezone.now() - timedelta(hours=hours_ago),
+            shipping_recipient_name="Ali", shipping_line1="x", shipping_city="Toshkent", shipping_country_code="UZ", shipping_phone="+998901234567",
+            billing_recipient_name="Ali", billing_line1="x", billing_city="Toshkent", billing_country_code="UZ",
+        )
+
+    def test_warns_after_two_hours_critical_after_a_day_and_closes_once_confirmed(self):
+        from apps.platform.infrastructure import control_center as cc
+
+        fresh, warn, crit = self._order(1), self._order(3), self._order(30)
+        self._order(30, status="confirmed")
+        self._order(30, channel="pos")
+        found = {f["key"]: f["severity"] for f in cc.rule_unconfirmed_orders(None, timezone.now(), {})}
+        assert found == {f"unconfirmed_order:{warn.id}": "warning", f"unconfirmed_order:{crit.id}": "critical"}
+        assert f"unconfirmed_order:{fresh.id}" not in found
+
+        cc.scan()
+        assert ControlAlert.objects.filter(kind="unconfirmed_order", resolved_at__isnull=True).count() == 2
+        crit.status = "confirmed"
+        crit.save(update_fields=["status"])
+        cc.scan()
+        assert ControlAlert.objects.filter(kind="unconfirmed_order", resolved_at__isnull=True).count() == 1

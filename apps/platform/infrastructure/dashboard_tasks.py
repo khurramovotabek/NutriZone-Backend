@@ -37,6 +37,9 @@ def _orders() -> list[Task]:
     base = reverse("admin:ordering_ordermodel_changelist")
     live = OrderModel.objects.filter(is_archived=False)
     out = []
+    waiting = live.filter(status="pending_payment").exclude(placed_at=None).exclude(channel="pos").count()
+    if waiting:
+        out.append(Task("orders_unconfirmed", "Tasdiqlanmagan buyurtmalar", waiting, "mijozga qo'ng'iroq qilib tasdiqlang", f"{base}?status=pending_payment", "fa-phone", "#e11d48", URGENT))
     new = live.filter(status="confirmed").count()
     if new:
         out.append(Task("orders_new", "Yangi buyurtmalar", new, "tasdiqlangan — yig'ishni boshlang", f"{base}?status=confirmed", "fa-inbox", "#2563eb", HIGH))
