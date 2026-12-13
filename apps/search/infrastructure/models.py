@@ -30,3 +30,23 @@ class SearchTerm(models.Model):
 
     def __str__(self) -> str:  # pragma: no cover
         return self.display
+
+
+class SearchTermDay(models.Model):
+    """One term on one Tashkent day: lets Qidiruv tahlili answer "what did people search between 1 and 12 December".
+    Written by repositories.record() next to the all-time SearchTerm counters (history starts 2026-12-13)."""
+
+    term = models.ForeignKey(SearchTerm, on_delete=models.CASCADE, related_name="days")
+    day = models.DateField(db_index=True)
+    searches = models.PositiveIntegerField(default=0)
+    zero_results = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        app_label = "search"
+        db_table = "search_term_days"
+        verbose_name = _("Qidiruv kuni")
+        verbose_name_plural = _("Qidiruv kunlari")
+        constraints = [models.UniqueConstraint(fields=["term", "day"], name="uq_search_term_day")]
+
+    def __str__(self) -> str:  # pragma: no cover
+        return f"{self.term_id} {self.day}"

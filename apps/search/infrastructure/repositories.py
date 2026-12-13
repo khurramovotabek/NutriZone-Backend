@@ -40,6 +40,27 @@ def record(raw_query: str, results: int, locale: str = "") -> None:
                 SearchTerm.objects.filter(term=term).update(searches=F("searches") + 1, zero_results=F("zero_results") + zero, last_results=results, last_seen=now)
     except Exception:  # noqa: BLE001
         logger.exception("Could not record search term")
+        return
+    _record_day(term, zero, now)
+
+
+def _record_day(term: str, zero: int, now) -> None:
+    """The same search on its Tashkent day (SearchTermDay) -- for date-filtered search analytics."""
+    from apps.search.infrastructure.models import SearchTerm, SearchTermDay
+
+    try:
+        term_id = SearchTerm.objects.filter(term=term).values_list("id", flat=True).first()
+        if term_id is None:
+            return
+        day = timezone.localdate(now)
+        if not SearchTermDay.objects.filter(term_id=term_id, day=day).update(searches=F("searches") + 1, zero_results=F("zero_results") + zero):
+            try:
+                with transaction.atomic():
+                    SearchTermDay.objects.create(term_id=term_id, day=day, searches=1, zero_results=zero)
+            except IntegrityError:
+                SearchTermDay.objects.filter(term_id=term_id, day=day).update(searches=F("searches") + 1, zero_results=F("zero_results") + zero)
+    except Exception:  # noqa: BLE001
+        logger.exception("Could not record search day")
 
 
 def popular(limit: int = 8) -> list[str]:

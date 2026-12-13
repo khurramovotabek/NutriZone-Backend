@@ -42,3 +42,9 @@ html[data-nz-theme="dark"] .nzpb-live { color: #6ee7b7; }
   background: var(--lg-surface, rgba(255,255,255,.7)); border: 1px solid var(--lg-border, rgba(99,102,241,.2)); color: var(--nz-text-primary, #0f172a) !important;
   text-decoration: none !important; white-space: nowrap; }
 .nzx-history:hover { border-color: #6366f1; color: #4f46e5 !important; }
+
+/* "Butun davr" (all time) next to the bar on pages that also have an all-time view (Qidiruv tahlili, Qurilmalar) */
+.nzpb-all { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 10px; padding: 7px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 750;
+  border: 1px solid var(--lg-border, rgba(99,102,241,.2)); color: var(--nz-text-secondary, #475569) !important; text-decoration: none !important; }
+.nzpb-all:hover { color: #4f46e5 !important; border-color: #6366f1; }
+.nzpb-all.is-on { background: #4f46e5; border-color: #4f46e5; color: #fff !important; }

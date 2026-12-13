@@ -368,7 +368,7 @@ def panel_html(request, list_url: str = "") -> str:
     tabs = []
     if w["bar"]:
         tabs.append(render_to_string("admin/includes/period_bar.html", {"bar": w["bar"]}))
-        tabs.append(format_html('<a href="?period=all" class="nzv-tab nzv-all{}">Butun davr</a>', " is-on" if key == "all" else ""))
+        tabs.append(format_html('<a href="?period=all" class="nzpb-all{}"><i class="fas fa-infinity" aria-hidden="true"></i> Butun davr</a>', " is-on" if key == "all" else ""))
     total = s["total"]
     if not total and not s["since"]:
         return mark_safe('<section class="nzp-card nzv"><header class="nzv-head"><h3><i class="fas fa-chart-pie" aria-hidden="true"></i> Tashrif buyurgan qurilmalar</h3></header>'

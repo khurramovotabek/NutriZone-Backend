@@ -210,3 +210,29 @@ class TestPeriodBarOnOtherPages:
         s = v.stats(start=date(2026, 12, 1), end=date(2026, 12, 12))
         assert (s["total"], s["new"], s["visits"]) == (1, 1, 3)
         assert v.stats(start=date(2026, 11, 1), end=date(2026, 12, 31))["total"] == 2
+
+
+class TestSearchByPeriod:
+    def test_daily_rows_and_period_page(self):
+        from django.urls import reverse
+
+        from apps.search.infrastructure import repositories
+        from apps.search.infrastructure.models import SearchTerm, SearchTermDay
+
+        repositories.record("kreatin", 5)
+        repositories.record("kreatin", 0)
+        repositories.record("omega 3", 2)
+        t = SearchTerm.objects.get(term__startswith="kreatin")
+        day = SearchTermDay.objects.get(term=t)
+        assert (day.day, day.searches, day.zero_results) == (timezone.localdate(), 2, 1)
+        SearchTermDay.objects.create(term=t, day=date(2026, 12, 2), searches=7, zero_results=0)
+
+        user = get_user_model().objects.create_user(username=f"s{uuid.uuid4().hex[:6]}", password="x", is_staff=True, is_superuser=True)
+        client = Client()
+        client.force_login(user)
+        url = reverse("admin:search_searchterm_changelist")
+        body = client.get(url + "?p=custom&from=2026-12-01&to=2026-12-12").content.decode()
+        assert "nzpb" in body and "kreatin" in body and "omega" not in body.split("nzpb-all")[1]
+        for q in ("", "?p=7d", "?p=this_month&nz=missing", "?p=30d&o=-3", "?from=2026-12-01&to=2026-12-12&q=kre"):
+            r = client.get(url + q)
+            assert r.status_code == 200, (q, r.get("Location"))
