@@ -195,6 +195,46 @@ def period_of(request) -> tuple[str, str, int | None]:
     return next((x for x in PERIODS if x[0] == p), PERIODS[2])
 
 
+LEGACY_TO_PRESET = {"1": "today", "7": "7d", "30": "30d", "90": "90d"}
+OWN_PARAMS = ("period", "p", "from", "to", "days", "range")
+
+
+def window(request) -> dict:
+    """The statistics window: the shared Dashboard period bar (?p= / ?from=&to=) or the old ?period=1|7|30|90|all.
+    {key, label, start, end (local dates, None = since the first visit), bar (period bar context)}."""
+    from apps.platform.infrastructure import business_analytics as ba
+    from apps.platform.infrastructure import period_filter
+
+    cached = getattr(request, "nz_visit_window", None) if request is not None else None
+    if cached:
+        return cached
+    get = request.GET if request is not None else {}
+    legacy = (getattr(request, "nz_period", None) or get.get("period") or "") if request is not None else ""
+    if request is not None and (get.get("p") or get.get("from")):
+        bp = period_filter.from_request(request, default="30d")
+        key, label = bp.key, (bp.title if bp.key != "custom" else f"{bp.first_day:%d.%m}–{bp.last_day:%d.%m.%Y}")
+    elif legacy == "all":
+        first = VisitorDay.objects.order_by("day").values_list("day", flat=True).first() or timezone.localdate()
+        bp = ba.period("custom", date_from=first.isoformat(), date_to=timezone.localdate().isoformat())
+        key, label = "all", "Hammasi"
+    else:
+        bp = ba.period(LEGACY_TO_PRESET.get(legacy, "30d"))
+        key, label = bp.key, bp.title
+    out = {"key": key, "label": label, "start": None if key == "all" else bp.first_day, "end": bp.last_day,
+           "bar": period_filter.bar(request, bp) if request is not None else None}
+    if request is not None:
+        request.nz_visit_window = out
+    return out
+
+
+def visitors_in(start, end):
+    """Devices (bots excluded) that opened the site on any day of [start, end]; start None = every device."""
+    qs = VisitorDevice.objects.filter(is_bot=False)
+    if start:
+        qs = qs.filter(id__in=VisitorDay.objects.filter(day__gte=start, day__lte=end).values("device_id"))
+    return qs
+
+
 def _since(days: int | None):
     if not days:
         return None
@@ -213,8 +253,15 @@ def _share(rows: list[tuple[str, int]], total: int) -> list[dict]:
     return [{"key": k, "n": n, "pct": round(n * 100 / total, 1) if total else 0, "w": round(n * 100 / rows[0][1], 1) if rows and rows[0][1] else 0} for k, n in rows]
 
 
-def stats(days: int | None) -> dict:
-    qs, start = visitors_qs(days), _since(days)
+def stats(days: int | None = None, start=None, end=None) -> dict:
+    """By `days` (the last N days) or by a [start, end] window of local dates (the period bar)."""
+    if start is None and end is None:
+        qs, start = visitors_qs(days), _since(days)
+        end = timezone.localdate()
+    else:
+        end = end or timezone.localdate()
+        qs = visitors_in(start, end)
+        days = (end - start).days + 1 if start else None
     total = qs.count()
 
     def group(field, order=None, exclude_blank=False, limit=None):
@@ -230,7 +277,7 @@ def stats(days: int | None) -> dict:
     phones = classes.get("mobile", 0) + classes.get("tablet", 0)
     days_qs = VisitorDay.objects.filter(device__is_bot=False)
     if start:
-        days_qs = days_qs.filter(day__gte=start)
+        days_qs = days_qs.filter(day__gte=start, day__lte=end)
     agg = days_qs.aggregate(visits=Sum("hits"), device_days=Count("id"))
     new = qs.filter(first_seen__gte=timezone.make_aware(datetime.combine(start, datetime.min.time()))).count() if start else total
 
@@ -240,10 +287,10 @@ def stats(days: int | None) -> dict:
             versions.append((f"{os_name} {ver}", n))
     versions.sort(key=lambda kv: -kv[1])
 
-    trend_days = 14 if (days or 0) <= 7 and days else min(days or 60, 60)
-    t0 = timezone.localdate() - timedelta(days=trend_days - 1)
+    trend_days = 14 if (days or 0) <= 7 and days else min(days or 60, 92)
+    t0 = end - timedelta(days=trend_days - 1)
     per_day: dict = {}
-    for day, cls, n in (VisitorDay.objects.filter(device__is_bot=False, day__gte=t0).values_list("day", "device__device_class")
+    for day, cls, n in (VisitorDay.objects.filter(device__is_bot=False, day__gte=t0, day__lte=end).values_list("day", "device__device_class")
                         .annotate(n=Count("id")).values_list("day", "device__device_class", "n")):
         per_day.setdefault(day, {})[cls] = n
     trend = []
@@ -313,16 +360,15 @@ def _trend(trend: list[dict]) -> str:
 
 
 def panel_html(request, list_url: str = "") -> str:
-    key, label, days = period_of(request)
-    s = stats(days)
-    q = request.GET.copy() if request is not None else {}
+    from django.template.loader import render_to_string
+
+    w = window(request)
+    key, label = w["key"], w["label"]
+    s = stats(start=w["start"], end=w["end"])
     tabs = []
-    for k, lab, _d in PERIODS:
-        qq = q.copy() if q else None
-        if qq is not None:
-            qq.pop("p", None)
-            qq["period"] = k
-        tabs.append(format_html('<a href="?{}" class="nzv-tab{}">{}</a>', qq.urlencode() if qq is not None else f"period={k}", " is-on" if k == key else "", lab))
+    if w["bar"]:
+        tabs.append(render_to_string("admin/includes/period_bar.html", {"bar": w["bar"]}))
+        tabs.append(format_html('<a href="?period=all" class="nzv-tab nzv-all{}">Butun davr</a>', " is-on" if key == "all" else ""))
     total = s["total"]
     if not total and not s["since"]:
         return mark_safe('<section class="nzp-card nzv"><header class="nzv-head"><h3><i class="fas fa-chart-pie" aria-hidden="true"></i> Tashrif buyurgan qurilmalar</h3></header>'
@@ -349,7 +395,7 @@ def panel_html(request, list_url: str = "") -> str:
     list_link = format_html('<a class="nzv-more" href="{}"><i class="fas fa-list" aria-hidden="true"></i> Barcha qurilmalar ro\'yxati</a>', list_url) if list_url else ""
     return format_html(
         '<section class="nzp-card nzv"><header class="nzv-head"><h3><i class="fas fa-chart-pie" aria-hidden="true"></i> Tashrif buyurgan qurilmalar</h3>'
-        '<nav class="nzv-tabs" aria-label="Davr">{}</nav></header>{}'
+        '</header><div class="nzv-period">{}</div>{}'
         '<div class="nzv-grid">'
         '<div class="nzv-box nzv-box-split"><h4>Telefon yoki kompyuter</h4>{}</div>'
         '<div class="nzv-box"><h4>Operatsion tizim</h4>{}</div>'

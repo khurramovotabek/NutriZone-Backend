@@ -28,6 +28,12 @@ def _parse_date(value: str | None) -> date | None:
 
 
 def _window(request) -> tuple[str, datetime, datetime]:
+    """The shared Dashboard period bar (?p= / ?from=&to=) wins; the page's own ?period= links keep working."""
+    if request.GET.get("p"):
+        from apps.platform.infrastructure import period_filter
+
+        bp = period_filter.from_request(request, default="30d")
+        return bp.key, datetime.combine(bp.first_day, time.min, tzinfo=rep.TZ), datetime.combine(bp.last_day + timedelta(days=1), time.min, tzinfo=rep.TZ)
     today = timezone.localtime(timezone.now(), rep.TZ).date()
     start_d, end_d = _parse_date(request.GET.get("from")), _parse_date(request.GET.get("to"))
     period = request.GET.get("period") or "30d"
@@ -73,8 +79,19 @@ def reports_view(model_admin, request):
     if branch:
         export_params += f"&branch={branch}"
 
+    from apps.platform.infrastructure import business_analytics as ba
+    from apps.platform.infrastructure import period_filter
+
+    bp = ba.period(period) if period in ba.PERIODS and period != "custom" and request.GET.get("p") else \
+        ba.period("custom", date_from=start.date().isoformat(), date_to=(end - timedelta(days=1)).date().isoformat())
+    bar = period_filter.bar(request, bp)
+    if not request.GET.get("p") and period != "custom":  # the page's own ?period= keys: light the matching chip
+        legacy = {"today": "today", "7d": "7d", "30d": "30d", "month": "this_month", "year": "this_year"}.get(period)
+        bar["presets"] = [{**x, "on": x["key"] == legacy} for x in bar["presets"]]
+        bar["custom_on"] = False
     context = {
         **model_admin.admin_site.each_context(request),
+        "period_bar": bar,
         "opts": model_admin.opts,
         "title": _("Savdo hisobotlari"),
         "period": period, "periods": [(k, v[0]) for k, v in PERIODS.items()],

@@ -53,9 +53,13 @@ def build(period_key: str = "90d") -> dict:  # noqa: C901 - one pass: orders, po
     from apps.platform.infrastructure.business_analytics import EARNED, _online_orders
     from apps.stores.infrastructure.models import Store
 
-    period_key = period_key if period_key in PERIODS else "90d"
-    start = _start(period_key)
-    now = timezone.now()
+    window = None
+    if not isinstance(period_key, str):  # a business_analytics.Period from the Dashboard period bar
+        window, period_key = period_key, period_key.key
+    else:
+        period_key = period_key if period_key in PERIODS else "90d"
+    start = window.start if window else _start(period_key)
+    now = window.end - timedelta(minutes=1) if window else timezone.now()
 
     # ---- orders in the period, per customer (amount = active lines, same as Analitika)
     rows = _online_orders(start or datetime(2000, 1, 1, tzinfo=UTC), now + timedelta(minutes=1))
@@ -155,7 +159,8 @@ def build(period_key: str = "90d") -> dict:  # noqa: C901 - one pass: orders, po
         seg_n[c["seg"]] += 1
     no_branch = [r["name"] for r in region_rows if r["customers"] and not r["branches"]]
     return {
-        "period": period_key, "period_label": PERIODS[period_key][0],
+        "period": period_key,
+        "period_label": (window.title if window.key != "custom" else window.range_text()) if window else PERIODS[period_key][0],
         "customers": customers, "regions": region_rows,
         "branches": [{"name": b["name"], "lat": b["latitude"], "lng": b["longitude"], "kind": b["kind"]} for b in branches],
         "segments": [{"key": k, "label": v[0], "color": v[1], "n": seg_n.get(k, 0)} for k, v in SEGMENTS.items()],
@@ -177,9 +182,26 @@ def customers_map_view(request):
 
     if not _allowed(request.user):
         raise PermissionDenied
+    from urllib.parse import urlencode
+
+    from apps.platform.infrastructure import business_analytics as ba
+    from apps.platform.infrastructure import period_filter
+
+    legacy = request.GET.get("p") if request.GET.get("p") in PERIODS else None
+    if legacy or not (request.GET.get("p") or request.GET.get("from")):
+        legacy = legacy or "90d"
+        days = PERIODS[legacy][1]
+        bp = ba.period("custom", date_from=(ba.period("today").first_day - timedelta(days=days - 1)).isoformat(), date_to=ba.period("today").first_day.isoformat()) if days else ba.period("this_year")
+        query = urlencode({"p": legacy})
+    else:
+        bp = period_filter.from_request(request, default="90d")
+        query = period_filter.period_params(bp)
+    bar = period_filter.bar(request, bp, presets=("7d", "30d", "90d", "this_month", "month", "this_year"))
+    if legacy:  # the old 30d / 90d / 1 yil / Butun davr links: none of the bar's chips is "on"
+        bar["presets"] = [{**x, "on": x["key"] == legacy} for x in bar["presets"]]
     return render(request, "admin/geo_customers.html", {
-        **admin.site.each_context(request), "title": "Mijozlar xaritasi",
-        "periods": [{"key": k, "label": v[0]} for k, v in PERIODS.items()], "period": request.GET.get("p") if request.GET.get("p") in PERIODS else "90d",
+        **admin.site.each_context(request), "title": "Mijozlar xaritasi", "period_bar": bar, "query": query, "period": legacy or bp.key,
+        "all_on": legacy == "all", "year_on": legacy == "365d",
     })
 
 
@@ -190,9 +212,16 @@ def customers_map_json(request):
 
     if not _allowed(request.user):
         raise PermissionDenied
-    key = request.GET.get("p") if request.GET.get("p") in PERIODS else "90d"
-    data = cache.get(f"geo:customers:v1:{key}")
+    from apps.platform.infrastructure import period_filter
+
+    if request.GET.get("p") in PERIODS or not (request.GET.get("p") or request.GET.get("from")):
+        key = request.GET.get("p") if request.GET.get("p") in PERIODS else "90d"
+        arg = key
+    else:
+        arg = period_filter.from_request(request, default="90d")
+        key = f"{arg.key}:{arg.first_day}:{arg.last_day}"
+    data = cache.get(f"geo:customers:v2:{key}")
     if data is None:
-        data = build(key)
-        cache.set(f"geo:customers:v1:{key}", data, 300)  # five minutes: a map, not a ledger
+        data = build(arg)
+        cache.set(f"geo:customers:v2:{key}", data, 300)  # five minutes: a map, not a ledger
     return JsonResponse(data)

@@ -1,21 +1,22 @@
 {% extends "admin/base_site.html" %}
 {% load i18n static %}
 {# Geo → Mijozlar xaritasi (apps/geo/infrastructure/customer_map.py): customers, regions and branches on the map of Uzbekistan. Data: nz_geo_customers_json. #}
-{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/css/nutrizone-platform.css' %}?v=6"><link rel="stylesheet" href="{% static 'admin/css/nutrizone-premium.css' %}?v=9"><link rel="stylesheet" href="{% static 'admin/vendor/leaflet/leaflet.css' %}"><link rel="stylesheet" href="{% static 'admin/css/nutrizone-geo.css' %}?v=3"><link rel="stylesheet" href="{% static 'admin/css/nutrizone-geo-customers.css' %}?v=2">{% endblock %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/css/nutrizone-platform.css' %}?v=6"><link rel="stylesheet" href="{% static 'admin/css/nutrizone-premium.css' %}?v=9"><link rel="stylesheet" href="{% static 'admin/vendor/leaflet/leaflet.css' %}"><link rel="stylesheet" href="{% static 'admin/css/nutrizone-geo.css' %}?v=3"><link rel="stylesheet" href="{% static 'admin/css/nutrizone-geo-customers.css' %}?v=3">{% endblock %}
 {% block breadcrumbs %}<ol class="breadcrumb"><li class="breadcrumb-item"><a href="{% url 'admin:index' %}">{% translate "Home" %}</a></li><li class="breadcrumb-item"><a href="{% url 'admin:geo_address_changelist' %}">Geo</a></li><li class="breadcrumb-item active">{{ title }}</li></ol>{% endblock %}
 {% block content_title %}{% endblock %}
 {% block content %}
-<div class="nzp nzcm" data-nzcm data-src="{% url 'admin:nz_geo_customers_json' %}" data-period="{{ period }}">
+<div class="nzp nzcm" data-nzcm data-src="{% url 'admin:nz_geo_customers_json' %}" data-period="{{ period }}" data-query="{{ query }}">
   <header class="nzp-hero">
     <div class="nzp-hero-main">
       <span class="nzp-hero-icon" style="--c:#0d9488"><i class="fas fa-users-viewfinder" aria-hidden="true"></i></span>
       <div><h2>{{ title }}</h2><p>Mijozlar O'zbekiston xaritasida: kim, qayerda, qancha xarid qilgan. Hududlar — tushum va mijozlar bo'yicha; filialsiz hududlar — yangi do'kon uchun signal.</p></div>
     </div>
     <div class="nzp-hero-actions">
-      <div class="nzcm-seg" role="tablist" aria-label="Davr">{% for p in periods %}<button type="button" role="tab" data-period="{{ p.key }}"{% if p.key == period %} class="on" aria-selected="true"{% endif %}>{{ p.label }}</button>{% endfor %}</div>
+      <div class="nzcm-seg" aria-label="Uzoq davr"><a href="?p=365d"{% if year_on %} class="on"{% endif %}>1 yil</a><a href="?p=all"{% if all_on %} class="on"{% endif %}>Butun davr</a></div>
       <a class="nzp-btn nzp-btn-ghost" href="{% url 'admin:nz_geo_map' %}"><i class="fas fa-map-location-dot" aria-hidden="true"></i> Manzillar xaritasi</a>
     </div>
   </header>
+  {% include "admin/includes/period_bar.html" with bar=period_bar %}
 
   <div class="nzi-stats" data-stats aria-live="polite"></div>
 
@@ -44,4 +45,4 @@
   </div>
 </div>
 {% endblock %}
-{% block extrajs %}{{ block.super }}<script src="{% static 'admin/vendor/leaflet/leaflet.js' %}"></script><script src="{% static 'admin/js/nutrizone-geo-customers.js' %}?v=2" defer></script>{% endblock %}
+{% block extrajs %}{{ block.super }}<script src="{% static 'admin/vendor/leaflet/leaflet.js' %}"></script><script src="{% static 'admin/js/nutrizone-geo-customers.js' %}?v=3" defer></script>{% endblock %}

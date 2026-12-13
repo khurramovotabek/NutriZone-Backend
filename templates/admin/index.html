@@ -14,10 +14,9 @@
         &middot; {% translate "Yangilandi" %}: <span data-nz-timestamp>{{ nz_dashboard.last_updated|date:"d.m.Y H:i" }}</span>
       </p>
     </div>
-    <nav class="nzx-range" aria-label="{% translate 'Davr' %}">
-      {% for key, label in nz_dashboard.ranges %}<a href="?p={{ key }}" class="{% if key == nz_dashboard.range_key %}on{% endif %}"{% if key == nz_dashboard.range_key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
-    </nav>
+    <a class="nzx-history" href="{% url 'admin:nz_sales_history' %}?{{ nz_dashboard.period_query }}"><i class="fas fa-chart-column" aria-hidden="true"></i> {% translate "Sotuvlar tarixi" %}</a>
   </header>
+  {% if nz_dashboard.period_bar %}{% include "admin/includes/period_bar.html" with bar=nz_dashboard.period_bar %}{% endif %}
 
   {# --- Bugungi vazifalar: every queue waiting on a person, most urgent first (dashboard_tasks.py) --- #}
   {% if nz_tasks.ok %}{% with t=nz_tasks.data %}
@@ -155,7 +154,7 @@
   {% endwith %}{% endif %}
 
   {# --- Hududlar rejimi: every region of Uzbekistan (regions_report.py) --- #}
-  <section class="nz-card nzrg" id="nz-regions" data-range="{{ nz_dashboard.range_key }}" data-endpoint="{% url 'admin:nz_regions_json' %}" data-orders-url="{% url 'admin:ordering_ordermodel_changelist' %}" aria-labelledby="nzrg-title">
+  <section class="nz-card nzrg" id="nz-regions" data-range="{{ nz_dashboard.range_key }}" data-from="{{ nz_dashboard.period_bar.from }}" data-to="{{ nz_dashboard.period_bar.to }}" data-endpoint="{% url 'admin:nz_regions_json' %}" data-orders-url="{% url 'admin:ordering_ordermodel_changelist' %}" aria-labelledby="nzrg-title">
     <div class="nzsc-head">
       <div>
         <h3 id="nzrg-title"><i class="fas fa-map-location-dot" aria-hidden="true"></i> {% translate "Hududlar bo'yicha savdo" %}</h3>
@@ -402,7 +401,7 @@
 <link rel="stylesheet" href="{% static 'admin/css/nutrizone-home.css' %}?v=5">
 <link rel="stylesheet" href="{% static 'admin/css/nutrizone-liquid-glass.css' %}?v=7">
 <script id="nzrg-i18n" type="application/json">{{ nzrg_labels|safe }}</script>
-<script src="{% static 'admin/js/nutrizone-regions.js' %}?v=3"></script>
+<script src="{% static 'admin/js/nutrizone-regions.js' %}?v=4"></script>
 <script src="{% static 'admin/js/nutrizone-home.js' %}?v=1"></script>
 {% include "admin/includes/nz_home_sections.html" %}
 {% else %}

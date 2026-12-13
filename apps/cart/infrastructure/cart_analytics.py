@@ -41,16 +41,21 @@ def _order_totals(order_ids) -> dict:
     return out
 
 
-def build(days: int = 30) -> dict:
+def build(days: int = 30, start=None, end=None) -> dict:
+    """`start`/`end` (aware, end exclusive) = any window from the Dashboard period bar; else the last `days` days.
+    "Abandoned now" and the remind-all list always describe the carts as they are now."""
     from apps.cart.infrastructure.admin import _variant_cards
     from apps.ordering.infrastructure.models import OrderModel
 
     now = timezone.now()
-    since = now - timedelta(days=days)
-    tz_today = timezone.localtime(now).date()
+    until = min(end or now, now)
+    since = start or now - timedelta(days=days)
+    tz_today = timezone.localtime(until - timedelta(microseconds=1)).date()
+    if start is not None:
+        days = max(1, (tz_today - timezone.localtime(since).date()).days + 1)
 
     # ---- funnel
-    adds = list(orm.CartAuditEntryModel.objects.filter(action="item_added", occurred_at__gte=since).values_list("cart_id", "occurred_at"))
+    adds = list(orm.CartAuditEntryModel.objects.filter(action="item_added", occurred_at__gte=since, occurred_at__lt=until).values_list("cart_id", "occurred_at"))
     first_add: dict = {}
     for cid, at in adds:
         if cid not in first_add or at < first_add[cid]:
@@ -82,7 +87,7 @@ def build(days: int = 30) -> dict:
     ]
 
     # ---- daily series (Tashkent days): carts started vs orders placed from carts
-    series_days = min(days, 30)
+    series_days = min(days, 92)
     labels, s_started, s_ordered = [], [], []
     started_by_day = defaultdict(int)
     for cid, at in first_add.items():
@@ -153,7 +158,7 @@ def build(days: int = 30) -> dict:
                      "value": d["value"], "pct": max(4, int(d["value"] * 100 / top_lead))} for v, d in top]
 
     # ---- reminders → won back
-    rem = list(orm.CartAuditEntryModel.objects.filter(action="reminder_sent", occurred_at__gte=since).values_list("cart_id", "occurred_at"))
+    rem = list(orm.CartAuditEntryModel.objects.filter(action="reminder_sent", occurred_at__gte=since, occurred_at__lt=until).values_list("cart_id", "occurred_at"))
     rem_orders = {}
     if rem:
         for o in OrderModel.objects.exclude(status="draft").filter(cart_id__in={c for c, _a in rem}).values("id", "cart_id", "created_at", "status"):
@@ -179,7 +184,7 @@ def build(days: int = 30) -> dict:
                       for k, v in src.items()), key=lambda r: -r["carts"])
 
     return {
-        "days": days, "funnel": funnel,
+        "days": days, "since": timezone.localtime(since).strftime("%d.%m.%Y"), "until": tz_today.strftime("%d.%m.%Y"), "funnel": funnel,
         "kpi": {"started": len(started), "conversion": pct(len(ordered), len(started)), "abandon_rate": round(100 - pct(len(ordered), len(started)), 1) if started else 0,
                 "revenue": revenue, "pipeline": pipeline, "median_wait": median_wait, "signed": pct(len(signed), len(started)),
                 "guest_conversion": pct(len(ordered - signed), len(started - signed)), "signed_conversion": pct(len(ordered & signed), len(signed))},

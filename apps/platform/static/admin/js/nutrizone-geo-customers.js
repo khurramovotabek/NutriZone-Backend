@@ -170,15 +170,16 @@
       }).join("") + '<label style="--t:#ea580c"><input type="checkbox" data-branches checked><i></i>Filiallar</label>';
     }
 
-    function load(period) {
+    function load(period, query) {
       loading.hidden = false;
-      fetch(root.getAttribute("data-src") + "?p=" + encodeURIComponent(period), { credentials: "same-origin" })
+      query = query || "p=" + encodeURIComponent(period);
+      fetch(root.getAttribute("data-src") + "?" + query, { credentials: "same-origin" })
         .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
         .then(function (d) {
           state.data = d; state.period = period;
           d.segments.forEach(function (s) { segColor[s.key] = s.color; });
           drawSide(); drawRegions(); drawPoints(); drawBranches();
-          try { history.replaceState(null, "", "?p=" + period); } catch (e) { /* ignore */ }
+          try { history.replaceState(null, "", "?" + query); } catch (e) { /* ignore */ }
         })
         .catch(function () { root.querySelector("[data-stats]").innerHTML = '<p class="nzi-muted">Ma\'lumotni yuklab bo\'lmadi — sahifani yangilang.</p>'; })
         .finally(function () { loading.hidden = true; });
@@ -234,7 +235,7 @@
     L.DomEvent.disableScrollPropagation(root.querySelector(".nzcm-top"));
     ["legend", "metric"].forEach(function (k) { var el = root.querySelector(".nzcm-" + k); L.DomEvent.disableClickPropagation(el); });
 
-    load(state.period);
+    load(state.period, root.getAttribute("data-query"));
     setTimeout(function () { map.invalidateSize(); }, 250);
   });
 })();

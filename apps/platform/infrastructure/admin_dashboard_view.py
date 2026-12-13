@@ -28,6 +28,7 @@ import types
 
 _original_index = admin.site.index
 HOME_RANGES = {"today": "Bugun", "7d": "7 kun", "30d": "30 kun", "this_month": "Shu oy", "month": "O'tgan oy"}
+HOME_PRESETS = ("today", "yesterday", "7d", "this_week", "30d", "this_month", "month", "this_year")
 
 
 def _safe(section_name: str, fn):
@@ -44,12 +45,17 @@ def _nz_dashboard_index(self, request, extra_context=None):
     if request.user.is_authenticated and request.user.is_staff:
         from django.utils.translation import gettext as _t
 
-        range_key = request.GET.get("p") if request.GET.get("p") in HOME_RANGES else "7d"
+        from apps.platform.infrastructure import period_filter
+
+        bp = period_filter.from_request(request, default="7d")
+        range_key = bp.key
         period = DashboardPeriod.last_n_days(7, _t("Last 7 Days"))
-        aggregator = DashboardHomeAggregator(period, range_key)
+        aggregator = DashboardHomeAggregator(period, range_key, ba_period=bp)
 
         extra_context["nz_dashboard"] = {
             "range_key": range_key,
+            "period_bar": period_filter.bar(request, bp, presets=HOME_PRESETS),
+            "period_query": period_filter.period_params(bp),
             "ranges": [(k, _t(label)) for k, label in HOME_RANGES.items()],
             "period_label": period.label,
             "last_updated": timezone.now(),

@@ -24,8 +24,8 @@
   <section class="nzp-card pay-an">
     <header class="pay-an-head">
       <h3><i class="fas fa-chart-line" aria-hidden="true"></i> {% translate "To'lovlar tahlili" %}</h3>
-      <nav class="nzp-tabs pay-days" aria-label="{% translate 'Davr' %}">{% for d in day_opts %}<a class="nzp-tab{% if d == days %} on{% endif %}" href="?days={{ d }}{% if keep_qs %}&{{ keep_qs }}{% endif %}" style="--t:#2563eb">{% blocktranslate with n=d %}{{ n }} kun{% endblocktranslate %}</a>{% endfor %}</nav>
     </header>
+    {% include "admin/includes/period_bar.html" with bar=period_bar %}
     <div class="pay-an-kpis">
       <div><span>{% translate "To'langan" %}</span><b>{{ an.totals.volume_fmt }} <small>{% translate "so'm" %}</small></b>{% if an.totals.d_volume is not None %}<em class="{% if an.totals.d_volume >= 0 %}up{% else %}down{% endif %}"><i class="fas {% if an.totals.d_volume >= 0 %}fa-arrow-trend-up{% else %}fa-arrow-trend-down{% endif %}" aria-hidden="true"></i> {{ an.totals.d_volume }}%</em>{% endif %}</div>
       <div><span>{% translate "To'lovlar" %}</span><b>{{ an.totals.paid }}</b><small>{% blocktranslate with a=an.totals.avg_fmt %}o'rtacha {{ a }} so'm{% endblocktranslate %}</small></div>

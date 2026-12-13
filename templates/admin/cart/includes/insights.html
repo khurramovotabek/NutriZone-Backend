@@ -2,9 +2,9 @@
 {# Savatlar → Tahlil (apps/cart/infrastructure/cart_analytics.py): funnel, daily chart, abandoned by age, reminders, sources, top abandoned products. #}
 <div class="nzci">
   <div class="nzci-head">
-    <div><h3><i class="fas fa-chart-pie" aria-hidden="true"></i> {% translate "Savat tahlili" %}</h3><p>{% blocktranslate with d=ins.days %}So'nggi {{ d }} kun · savatga qo'shilgan mahsulotdan yetkazilgan buyurtmagacha{% endblocktranslate %}</p></div>
-    <nav class="nzci-periods">{% for p in ins_periods %}<a href="?view=insights&days={{ p.key }}" class="{% if p.on %}on{% endif %}">{{ p.label }}</a>{% endfor %}</nav>
+    <div><h3><i class="fas fa-chart-pie" aria-hidden="true"></i> {% translate "Savat tahlili" %}</h3><p>{{ ins.since }} – {{ ins.until }} · {% translate "savatga qo'shilgan mahsulotdan yetkazilgan buyurtmagacha" %}</p></div>
   </div>
+  {% include "admin/includes/period_bar.html" with bar=period_bar %}
 
   <div class="nzci-kpis">
     <div class="nzci-kpi" style="--c:#6366f1"><small>{% translate "Konversiya" %}</small><b>{{ ins.kpi.conversion|pct }}</b><span>{% blocktranslate with n=ins.kpi.started %}{{ n }} ta savatdan buyurtmaga{% endblocktranslate %}</span></div>

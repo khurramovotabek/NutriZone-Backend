@@ -162,3 +162,51 @@ class TestPeriodBarEverywhere:
         assert client.get(reverse("admin:nz_branch_report_xlsx") + "?p=custom&from=2026-12-01&to=2026-12-12").status_code == 200
         assert client.get(reverse("admin:nz_wms_reports") + "?p=this_month&export=xlsx").status_code == 200
         assert client.get(reverse("admin:nz_reports_sales_export") + "?p=custom&from=2026-12-01&to=2026-12-12").status_code == 200
+
+
+class TestPeriodBarOnOtherPages:
+    """Home, carts, payments, visitors, devices, customer map and POS reports take the same presets and free ranges."""
+
+    def test_pages_render_with_any_period(self):
+        from django.urls import reverse
+
+        from apps.identity.infrastructure.models import VisitorDay, VisitorDevice
+
+        dev = VisitorDevice.objects.create(key=uuid.uuid4().hex, device_class="mobile", os="Android", browser="Chrome", first_seen=datetime(2026, 12, 3, 10, tzinfo=TZ),
+                                           last_seen=timezone.now())
+        VisitorDay.objects.create(device=dev, day=date(2026, 12, 3))
+        user = get_user_model().objects.create_user(username=f"s{uuid.uuid4().hex[:6]}", password="x", is_staff=True, is_superuser=True)
+        client = Client()
+        client.force_login(user)
+        pages = [reverse("admin:index"), reverse("admin:cart_cartmodel_changelist") + "?view=insights&", reverse("admin:payment_paymentmodel_changelist"),
+                 reverse("admin:identity_visitordevice_changelist"), reverse("admin:identity_device_changelist"), reverse("admin:nz_geo_customers"),
+                 reverse("admin:pos_salemodel_reports")]
+        for url in pages:
+            sep = "&" if url.endswith("&") else "?"
+            base = url.rstrip("&")
+            for q in ("p=this_week", "p=custom&from=2026-12-01&to=2026-12-12", "from=2026-12-01&to=2026-12-12"):
+                r = client.get(f"{base}{sep if sep == '?' else '&'}{q}")
+                assert r.status_code == 200, (url, q, r.status_code, r.get("Location"))
+                assert "nzpb" in r.content.decode(), (url, q)
+        # legacy links still work
+        for url in (reverse("admin:cart_cartmodel_changelist") + "?view=insights&days=7", reverse("admin:payment_paymentmodel_changelist") + "?days=90",
+                    reverse("admin:identity_visitordevice_changelist") + "?period=all", reverse("admin:nz_geo_customers") + "?p=365d",
+                    reverse("admin:pos_salemodel_reports") + "?period=month", reverse("admin:index") + "?p=month"):
+            assert client.get(url).status_code == 200, url
+        j = client.get(reverse("admin:nz_geo_customers_json") + "?p=custom&from=2026-12-01&to=2026-12-12").json()
+        assert j["period_label"].startswith("01.12")
+        assert client.get(reverse("admin:payment_paymentmodel_analytics_xlsx") + "?p=custom&from=2026-12-01&to=2026-12-12").status_code == 200
+
+    def test_visitors_count_the_days_in_the_window(self):
+        from apps.identity.infrastructure import visitors as v
+        from apps.identity.infrastructure.models import VisitorDay, VisitorDevice
+
+        now = timezone.now()
+        a = VisitorDevice.objects.create(key=uuid.uuid4().hex, device_class="mobile", os="iOS", first_seen=datetime(2026, 11, 20, tzinfo=TZ), last_seen=now)
+        b = VisitorDevice.objects.create(key=uuid.uuid4().hex, device_class="desktop", os="Windows", first_seen=datetime(2026, 12, 5, tzinfo=TZ), last_seen=now)
+        VisitorDay.objects.create(device=a, day=date(2026, 11, 20))
+        VisitorDay.objects.create(device=a, day=date(2026, 12, 20))  # seen again later: not in 1-12 December
+        VisitorDay.objects.create(device=b, day=date(2026, 12, 5), hits=3)
+        s = v.stats(start=date(2026, 12, 1), end=date(2026, 12, 12))
+        assert (s["total"], s["new"], s["visits"]) == (1, 1, 3)
+        assert v.stats(start=date(2026, 11, 1), end=date(2026, 12, 31))["total"] == 2

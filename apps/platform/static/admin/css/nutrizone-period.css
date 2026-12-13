@@ -36,3 +36,9 @@ html[data-nz-theme="dark"] .nzpb-live { color: #6ee7b7; }
   .nzpb-go { flex: 1 1 100%; justify-content: center; }
   .nzpb-grains { margin-left: 0; }
 }
+
+/* home hero: link from the picked period to Sotuvlar tarixi */
+.nzx-history { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 12px; font-size: 13px; font-weight: 750;
+  background: var(--lg-surface, rgba(255,255,255,.7)); border: 1px solid var(--lg-border, rgba(99,102,241,.2)); color: var(--nz-text-primary, #0f172a) !important;
+  text-decoration: none !important; white-space: nowrap; }
+.nzx-history:hover { border-color: #6366f1; color: #4f46e5 !important; }

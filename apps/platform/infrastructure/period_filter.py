@@ -1,7 +1,7 @@
 """
 One period picker for every Dashboard report: preset chips (Bugun … Shu yil), a free "from – to" range, and
 previous / next arrows that move the same span. The page reads its period with `from_request()` and renders the bar
-with `{% nz_period_bar %}` (templatetags/nza.py -> admin/includes/period_bar.html); other query parameters (branch,
+with `{% include "admin/includes/period_bar.html" with bar=period_bar %}` (context from `bar()`); other query parameters (branch,
 channel, search …) ride along on every link, the page number does not.
 
 URL contract: ?p=<preset> or ?p=custom&from=YYYY-MM-DD&to=YYYY-MM-DD. Older report links keep working: ?days=7|30|90,

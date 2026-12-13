@@ -74,8 +74,9 @@ def wms_low_stock() -> list[dict]:
 class DashboardHomeAggregator:
     """One aggregation pass per dashboard-home request. Every selector call below is read-only and already exists in its own bounded context -- see this module's own docstring."""
 
-    def __init__(self, period: DashboardPeriod, range_key: str | None = None) -> None:
+    def __init__(self, period: DashboardPeriod, range_key: str | None = None, ba_period=None) -> None:
         self._period = period
+        self._ba_period = ba_period  # any business_analytics.Period from the period bar (preset or free range)
         self._range_key = range_key  # business_analytics period key picked on the home page (today/7d/30d/this_month)
         self._low_stock_cache = None
 
@@ -98,7 +99,7 @@ class DashboardHomeAggregator:
 
         p = self._period
         days = max(1, round((p.current_end - p.current_start).total_seconds() / 86400))
-        bp = ba.period(self._range_key or ("7d" if days <= 7 else "30d"))
+        bp = self._ba_period or ba.period(self._range_key or ("7d" if days <= 7 else "30d"))
         cur, prev = ba._base(bp.start, bp.end), ba._base(bp.prev_start, bp.prev_end)
         pulse = self._pulse(ba, bp, cur, prev)
 

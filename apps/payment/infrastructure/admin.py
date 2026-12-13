@@ -399,30 +399,34 @@ class PaymentTransactionAdmin(ExcelExportMixin, admin.ModelAdmin):
                 path("analytics.xlsx", v(self.analytics_export_view), name="payment_paymentmodel_analytics_xlsx"), *super().get_urls()]
 
     @staticmethod
-    def _days(request) -> int:
-        try:
-            return int(request.GET.get("days")) if int(request.GET.get("days")) in (7, 30, 90) else 30
-        except (TypeError, ValueError):
-            return 30
+    def _period(request):
+        """The analytics window from the shared Dashboard period bar (?p= / ?from=&to=, old ?days= links too)."""
+        from apps.platform.infrastructure import period_filter
+
+        return period_filter.from_request(request, default="30d")
+
+    OWN_PARAMS = ("days", "p", "from", "to", "range", "period")
 
     def analytics_export_view(self, request):
         if not self.has_view_permission(request):
             raise PermissionDenied
         from apps.payment.infrastructure.payment_excel import analytics_book
 
-        days, prov = self._days(request), request.GET.get("provider__exact", "")
-        data = insights.analytics(days, prov if prov in registry.ACQUIRERS else "")
-        resp = HttpResponse(analytics_book(data, insights.callback_stats(min(days, 30), prov if prov in registry.ACQUIRERS else "")),
+        pr, prov = self._period(request), request.GET.get("provider__exact", "")
+        prov = prov if prov in registry.ACQUIRERS else ""
+        data = insights.analytics(provider=prov, start=pr.start, end=pr.end)
+        resp = HttpResponse(analytics_book(data, insights.callback_stats(provider=prov, start=pr.start, end=pr.end)),
                             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-        resp["Content-Disposition"] = f'attachment; filename="tolovlar-tahlil-{days}kun-{timezone.localdate():%Y%m%d}.xlsx"'
+        resp["Content-Disposition"] = f'attachment; filename="tolovlar-tahlil-{pr.first_day:%Y%m%d}-{pr.last_day:%Y%m%d}.xlsx"'
         return resp
 
     def get_changelist_instance(self, request):
+        original = request.GET
         request.GET = request.GET.copy()
-        days = request.GET.pop("days", None)
+        for k in self.OWN_PARAMS:  # the analytics period is ours, not a ChangeList lookup
+            request.GET.pop(k, None)
         cl = super().get_changelist_instance(request)
-        if days:
-            request.GET["days"] = days[0]
+        request.GET = original
         rows = list(cl.result_list)
         users = _customers({r.customer_id for r in rows})
         for p in rows:
@@ -444,20 +448,20 @@ class PaymentTransactionAdmin(ExcelExportMixin, admin.ModelAdmin):
         current = request.GET.get("status", "")
         tabs = [("", _t("Barchasi"), "#64748b", "fa-layer-group", sum(counts.values()))] + [(k, str(v[0]), v[1], v[2], counts.get(k, 0)) for k, v in STATUS_STYLE.items()]
         providers = [(k, registry.provider_label(k)) for k in registry.ACQUIRERS]
-        days = self._days(request)
+        from apps.platform.infrastructure import period_filter
+
+        pr = self._period(request)
+        days = pr.days
         prov = request.GET.get("provider__exact", "")
-        an = insights.analytics(days, prov if prov in registry.ACQUIRERS else "")
+        an = insights.analytics(provider=prov if prov in registry.ACQUIRERS else "", start=pr.start, end=pr.end)
         for row in an["providers"]:
             row["logo"] = _logo(row["key"]) if row["key"] in registry.SPECS else _logo("cash")
             row["volume_fmt"], row["avg_fmt"], row["refunded_fmt"] = _money(row["volume"]), _money(row["avg"]), _money(row["refunded"])
         an["totals"]["volume_fmt"], an["totals"]["avg_fmt"] = _money(an["totals"]["volume"]), _money(an["totals"]["avg"])
         an["methods"] = [(n, _money(v), f"{s:.1f}") for n, v, s in an["methods"]]
-        keep = request.GET.copy()
-        keep.pop("days", None)
-        keep.pop("p", None)
         extra = {
-            "an": an, "days": days, "day_opts": (7, 30, 90), "keep_qs": keep.urlencode(),
-            "analytics_url": reverse("admin:payment_paymentmodel_analytics_xlsx") + f"?days={days}" + (f"&provider__exact={prov}" if prov else ""),
+            "an": an, "days": days, "period_bar": period_filter.bar(request, pr),
+            "analytics_url": reverse("admin:payment_paymentmodel_analytics_xlsx") + "?" + period_filter.period_params(pr) + (f"&provider__exact={prov}" if prov else ""),
             "title": _t("Tranzaksiyalar"), "recon": reconciliation_banner(), "tabs": tabs, "current": current, "q": request.GET.get("q", ""), "provider": request.GET.get("provider__exact", ""), "providers": providers,
             "kpi": {
                 "today": _money(_volume(paid.filter(paid_at__gte=today))["sum"]), "today_count": paid.filter(paid_at__gte=today).count(),

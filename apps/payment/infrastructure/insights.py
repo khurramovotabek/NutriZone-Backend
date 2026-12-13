@@ -213,14 +213,17 @@ def _mins(v: float | None) -> str:
     return f"{v / 60:.1f} soat"
 
 
-def analytics(days: int = 30, provider: str = "", now=None) -> dict:
-    now = now or timezone.now()
-    since = now - timedelta(days=days)
-    prev_since = since - timedelta(days=days)
+def analytics(days: int = 30, provider: str = "", now=None, start=None, end=None) -> dict:
+    """`start`/`end` (aware, end exclusive): any window from the Dashboard period bar, compared with the same span before it."""
+    now = end or now or timezone.now()
+    since = start or now - timedelta(days=days)
+    if start is not None:
+        days = max(1, (timezone.localdate(now - timedelta(microseconds=1)) - timezone.localdate(since)).days + 1)
+    prev_since = since - (now - since)
     base = PaymentModel.objects.exclude(provider="cash")
     if provider:
         base = base.filter(provider=provider)
-    qs = base.filter(created_at__gte=since)
+    qs = base.filter(created_at__gte=since, created_at__lt=now)
     rows = list(qs.values("provider", "method", "status", "amount", "created_at", "paid_at", "failure_reason", "provider_reference"))
 
     per: dict[str, dict] = {}
@@ -274,7 +277,7 @@ def analytics(days: int = 30, provider: str = "", now=None) -> dict:
 
     # daily paid volume per provider
     labels, series = [], {p["key"]: [] for p in providers}
-    day0 = timezone.localdate(now) - timedelta(days=days - 1)
+    day0 = timezone.localdate(now - timedelta(microseconds=1)) - timedelta(days=days - 1)
     by_day: dict[tuple, Decimal] = defaultdict(lambda: ZERO)
     for r in rows:
         if r["status"] == S.SUCCEEDED and r["paid_at"]:
@@ -334,9 +337,9 @@ def _reason(text: str) -> str:
 # ---------------------------------------------------------------- callbacks
 
 
-def callback_stats(days: int = 7, provider: str = "", now=None) -> dict:
-    now = now or timezone.now()
-    qs = PaymentCallbackLog.objects.filter(created_at__gte=now - timedelta(days=days))
+def callback_stats(days: int = 7, provider: str = "", now=None, start=None, end=None) -> dict:
+    now = end or now or timezone.now()
+    qs = PaymentCallbackLog.objects.filter(created_at__gte=start or now - timedelta(days=days), created_at__lt=now)
     if provider:
         qs = qs.filter(provider=provider)
     data = list(qs.values_list("provider", "method", "error_code", "duration_ms", "http_status")[:20000])

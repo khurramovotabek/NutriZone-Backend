@@ -750,15 +750,21 @@ class DeviceAdmin(ExcelExportMixin, ui.PremiumListMixin, admin.ModelAdmin):
     nz_css = ("admin/css/nutrizone-visitors.css",)
 
     def nz_panel(self, request):
-        from apps.identity.infrastructure.visitors import panel_html, period_of
+        from apps.identity.infrastructure.visitors import panel_html, window
+        from apps.platform.infrastructure import period_filter
 
-        return panel_html(request, reverse("admin:identity_visitordevice_changelist") + "?period=" + period_of(request)[0])
+        w = window(request)
+        return panel_html(request, reverse("admin:identity_visitordevice_changelist") + "?" + (period_filter.period_params(w["bar"]["p"]) if w["key"] != "all" else "period=all"))
 
     def changelist_view(self, request, extra_context=None):
-        # ?period= drives only the statistics panel, not the Device rows -- keep Django's ChangeList from treating it as a field lookup
-        if "period" in request.GET:
+        # the period drives only the statistics panel, not the Device rows -- keep Django's ChangeList from treating it as a field lookup
+        from apps.identity.infrastructure.visitors import OWN_PARAMS, window
+
+        if any(k in request.GET for k in OWN_PARAMS):
+            window(request)
             request.GET = request.GET.copy()
-            request.nz_period = request.GET.pop("period")[0]
+            for k in OWN_PARAMS:
+                request.GET.pop(k, None)
         return super().changelist_view(request, extra_context)
 
     def nz_prepare(self, request, objs):
@@ -794,6 +800,11 @@ class _VisitorPeriodFilter(admin.SimpleListFilter):
     def queryset(self, request, queryset):
         from apps.identity.infrastructure.visitors import PERIODS, _since
 
+        w = getattr(request, "nz_visit_window", None)
+        if w is not None and w["key"] != "all" and not self.value():  # picked on the period bar (?p= / ?from=&to=)
+            from apps.identity.infrastructure.visitors import VisitorDay
+
+            return queryset.filter(id__in=VisitorDay.objects.filter(day__gte=w["start"], day__lte=w["end"]).values("device_id"))
         days = next((d for k, _l, d in PERIODS if k == (self.value() or "30")), 30)
         start = _since(days)
         if start:
@@ -841,15 +852,27 @@ class VisitorDeviceAdmin(ExcelExportMixin, ui.PremiumListMixin, admin.ModelAdmin
     def has_change_permission(self, request, obj=None):
         return False
 
+    def changelist_view(self, request, extra_context=None):
+        # ?p= / ?from=&to= (the shared period bar) are ours, not ChangeList lookups; ?period= stays the list filter
+        from apps.identity.infrastructure.visitors import window
+
+        if any(k in request.GET for k in ("p", "from", "to")):
+            window(request)
+            request.GET = request.GET.copy()
+            for k in ("p", "from", "to", "days", "range"):
+                request.GET.pop(k, None)
+        return super().changelist_view(request, extra_context)
+
     def nz_panel(self, request):
         from apps.identity.infrastructure.visitors import panel_html
 
         return panel_html(request)
 
     def nz_tabs(self, request):
-        from apps.identity.infrastructure.visitors import period_of, visitors_qs
+        from apps.identity.infrastructure.visitors import visitors_in, window
 
-        qs = visitors_qs(period_of(request)[2])
+        w = window(request)
+        qs = visitors_in(w["start"], w["end"])
         k = dict(qs.values_list("device_class").annotate(n=Count("id")).values_list("device_class", "n"))
         return ui.tabs_for(request, "device_class", [("", "Hammasi", sum(k.values())), ("mobile", "Telefon", k.get("mobile", 0)),
                                                      ("desktop", "Kompyuter", k.get("desktop", 0)), ("tablet", "Planshet", k.get("tablet", 0))],

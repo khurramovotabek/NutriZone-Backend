@@ -265,6 +265,11 @@ def resolve_range(key: str, date_from=None, date_to=None):
         if a > b:
             a, b = b, a
         return key, max(a, b - timedelta(days=365)), b
+    if key in ("90d", "this_week", "this_year", "week", "month"):  # the Dashboard period bar's other presets
+        from apps.platform.infrastructure import business_analytics as ba
+
+        p = ba.period(key)
+        return key, p.first_day, p.last_day
     return "7d", today - timedelta(days=6), today
 
 

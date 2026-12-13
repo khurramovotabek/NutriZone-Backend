@@ -18,14 +18,9 @@
 
 {% block content %}
 <div class="col-12">
+  {% include "admin/includes/period_bar.html" with bar=period_bar %}
   <form method="get" class="nzs-filters">
-    {% for key, label in periods %}
-      <a class="nzs-chip{% if period == key %} on{% endif %}" href="?period={{ key }}{% if branch %}&amp;branch={{ branch }}{% endif %}">{{ label }}</a>
-    {% endfor %}
-    <span class="ms-2" style="opacity:.6">|</span>
-    <input type="date" name="from" value="{{ start|date:'Y-m-d' }}" class="form-control form-control-sm" style="width:auto">
-    <span>—</span>
-    <input type="date" name="to" value="{{ end|date:'Y-m-d' }}" class="form-control form-control-sm" style="width:auto">
+    <input type="hidden" name="p" value="custom"><input type="hidden" name="from" value="{{ start|date:'Y-m-d' }}"><input type="hidden" name="to" value="{{ end|date:'Y-m-d' }}">
     <select name="branch" class="form-control form-control-sm" style="width:auto">
       <option value="">{% translate "Barcha filiallar" %}</option>
       {% for key, name in all_branches %}<option value="{{ key }}"{% if branch == key %} selected{% endif %}>{{ name }}</option>{% endfor %}

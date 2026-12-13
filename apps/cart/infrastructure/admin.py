@@ -301,10 +301,15 @@ class CartAdmin(ExcelExportMixin, admin.ModelAdmin):
         return cl
 
     def changelist_view(self, request, extra_context=None):
-        days_param = request.GET.get("days", "")
-        if "days" in request.GET:  # the insights period is ours, not a ChangeList lookup (it would redirect with ?e=1)
+        from apps.platform.infrastructure import period_filter
+
+        ins_period = period_filter.from_request(request, default="30d")
+        ins_bar = period_filter.bar(request, ins_period)
+        own = [k for k in ("days", "p", "from", "to", "range", "period") if k in request.GET]
+        if own:  # the insights period is ours, not a ChangeList lookup (it would redirect with ?e=1)
             request.GET = request.GET.copy()
-            request.GET.pop("days")
+            for k in own:
+                request.GET.pop(k)
         now = timezone.now()
         live = orm.CartModel.objects.filter(_has_items(), status="active")
         items = list(orm.CartItemModel.objects.filter(cart__in=live, status="active").values("cart_id", "product_variant_id", "quantity", "cart__updated_at", "cart__customer_id"))
@@ -346,9 +351,8 @@ class CartAdmin(ExcelExportMixin, admin.ModelAdmin):
         if view == "insights":
             from apps.cart.infrastructure import cart_analytics
 
-            days = cart_analytics.PERIODS.get(days_param, 30)
-            extra["ins"] = cart_analytics.build(days)
-            extra["ins_periods"] = [{"key": k, "label": f"{v} kun", "on": v == days} for k, v in cart_analytics.PERIODS.items()]
+            extra["ins"] = cart_analytics.build(start=ins_period.start, end=ins_period.end)
+            extra["period_bar"] = ins_bar
             extra["can_remind_all"] = request.user.has_perm("cart.change_cartmodel")
         if view == "products":
             demand: dict = {}

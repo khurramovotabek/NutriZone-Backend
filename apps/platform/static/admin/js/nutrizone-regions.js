@@ -41,7 +41,9 @@
 
   function load() {
     setLoading(true);
-    fetch(root.dataset.endpoint + "?range=" + encodeURIComponent(state.range), { credentials: "same-origin", headers: { Accept: "application/json" } })
+    var q = "?range=" + encodeURIComponent(state.range);
+    if (state.range === "custom" && root.dataset.from && root.dataset.to) q += "&from=" + encodeURIComponent(root.dataset.from) + "&to=" + encodeURIComponent(root.dataset.to);
+    fetch(root.dataset.endpoint + q, { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) { state.data = d; stateEl.hidden = true; root.classList.remove("is-loading"); render(); })
       .catch(function () {
@@ -138,7 +140,7 @@
     state.range = b.dataset.range; state.selected = null; load();
   });
   var initial = root.dataset.range;
-  if (initial && root.querySelector('[data-rg-ranges] button[data-range="' + initial + '"]')) {
+  if (initial) {  // follows the home page period bar: any preset or a free from-to range
     state.range = initial;
     root.querySelectorAll("[data-rg-ranges] button").forEach(function (x) { x.classList.toggle("on", x.dataset.range === initial); });
   }
