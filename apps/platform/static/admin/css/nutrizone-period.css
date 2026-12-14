@@ -2,10 +2,10 @@
  * Shared period picker for Dashboard reports (templates/admin/includes/period_bar.html, period_filter.py).
  * Theme tokens from nutrizone-theme.css (light/dark). Prefix: nzpb-.
  */
-.nzpb { display: grid; gap: 8px; margin: 0 0 16px; padding: 10px; border-radius: 18px; background: var(--nz-surface); box-shadow: inset 0 0 0 1px var(--nz-border), 0 10px 30px -26px rgba(15,23,42,.4); }
+.nzpb { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; gap: 8px; margin: 0 0 16px; padding: 10px; border-radius: 18px; background: var(--nz-surface); box-shadow: inset 0 0 0 1px var(--nz-border), 0 10px 30px -26px rgba(15,23,42,.4); }
 .nzpb *, .nzpb *::before, .nzpb *::after { box-sizing: border-box; }
 .nzpb-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.nzpb-presets { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.nzpb-presets { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; max-width: 100%; }
 .nzpb-chip { padding: 7px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 650; white-space: nowrap; color: var(--nz-text-secondary) !important; text-decoration: none !important; transition: background .15s, color .15s; }
 .nzpb-chip:hover { background: var(--nz-hover); color: var(--nz-text-primary) !important; }
 .nzpb-chip.is-on { color: #fff !important; background: linear-gradient(135deg, #4f46e5, #6366f1); box-shadow: 0 8px 18px -10px #4f46e5; }

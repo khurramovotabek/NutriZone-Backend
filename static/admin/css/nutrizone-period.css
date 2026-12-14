@@ -1,0 +1,50 @@
+/*
+ * Shared period picker for Dashboard reports (templates/admin/includes/period_bar.html, period_filter.py).
+ * Theme tokens from nutrizone-theme.css (light/dark). Prefix: nzpb-.
+ */
+.nzpb { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; gap: 8px; margin: 0 0 16px; padding: 10px; border-radius: 18px; background: var(--nz-surface); box-shadow: inset 0 0 0 1px var(--nz-border), 0 10px 30px -26px rgba(15,23,42,.4); }
+.nzpb *, .nzpb *::before, .nzpb *::after { box-sizing: border-box; }
+.nzpb-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.nzpb-presets { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; max-width: 100%; }
+.nzpb-chip { padding: 7px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 650; white-space: nowrap; color: var(--nz-text-secondary) !important; text-decoration: none !important; transition: background .15s, color .15s; }
+.nzpb-chip:hover { background: var(--nz-hover); color: var(--nz-text-primary) !important; }
+.nzpb-chip.is-on { color: #fff !important; background: linear-gradient(135deg, #4f46e5, #6366f1); box-shadow: 0 8px 18px -10px #4f46e5; }
+.nzpb-range { display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: 13px; background: var(--nz-surface-secondary); }
+.nzpb-range.is-on { box-shadow: inset 0 0 0 2px #6366f1; }
+.nzpb-date { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--nz-text-muted); }
+.nzpb-date input { height: 32px; padding: 0 8px; border: 0; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--nz-text-primary); background: var(--nz-surface); color-scheme: light dark; box-shadow: inset 0 0 0 1px var(--nz-border); }
+.nzpb-dash { color: var(--nz-text-muted); }
+.nzpb-step { width: 32px; height: 32px; display: grid; place-items: center; flex: none; border-radius: 9px; font-size: 12px; color: var(--nz-text-secondary) !important; text-decoration: none !important; background: var(--nz-surface); box-shadow: inset 0 0 0 1px var(--nz-border); }
+.nzpb-step:hover { color: #4f46e5 !important; box-shadow: inset 0 0 0 1px #6366f1; }
+.nzpb-step.is-off { opacity: .35; }
+.nzpb-go { height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 9px; font-size: 13px; font-weight: 700; color: #fff; background: #4f46e5; cursor: pointer; }
+.nzpb-go:hover { background: #4338ca; }
+.nzpb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 0 4px; font-size: 12.5px; color: var(--nz-text-muted); }
+.nzpb-current b { color: var(--nz-text-primary); }
+.nzpb-live { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #047857; background: color-mix(in srgb, #10b981 16%, transparent); }
+.nzpb-live span { width: 6px; height: 6px; border-radius: 50%; background: #10b981; }
+.nzpb-grains { display: flex; gap: 2px; margin-left: auto; padding: 3px; border-radius: 10px; background: var(--nz-surface-secondary); }
+.nzpb-grain { padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 650; color: var(--nz-text-secondary) !important; text-decoration: none !important; }
+.nzpb-grain.is-on { color: #4f46e5 !important; background: var(--nz-surface); box-shadow: 0 2px 8px -4px rgba(15,23,42,.35); }
+html[data-nz-theme="dark"] .nzpb-live { color: #6ee7b7; }
+@media (max-width: 760px) {
+  .nzpb-presets { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding: 0 4px; }
+  .nzpb-presets::-webkit-scrollbar { display: none; }
+  .nzpb-range { width: 100%; flex-wrap: wrap; }
+  .nzpb-date { flex: 1 1 40%; }
+  .nzpb-date input { width: 100%; }
+  .nzpb-go { flex: 1 1 100%; justify-content: center; }
+  .nzpb-grains { margin-left: 0; }
+}
+
+/* home hero: link from the picked period to Sotuvlar tarixi */
+.nzx-history { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 12px; font-size: 13px; font-weight: 750;
+  background: var(--lg-surface, rgba(255,255,255,.7)); border: 1px solid var(--lg-border, rgba(99,102,241,.2)); color: var(--nz-text-primary, #0f172a) !important;
+  text-decoration: none !important; white-space: nowrap; }
+.nzx-history:hover { border-color: #6366f1; color: #4f46e5 !important; }
+
+/* "Butun davr" (all time) next to the bar on pages that also have an all-time view (Qidiruv tahlili, Qurilmalar) */
+.nzpb-all { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 10px; padding: 7px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 750;
+  border: 1px solid var(--lg-border, rgba(99,102,241,.2)); color: var(--nz-text-secondary, #475569) !important; text-decoration: none !important; }
+.nzpb-all:hover { color: #4f46e5 !important; border-color: #6366f1; }
+.nzpb-all.is-on { background: #4f46e5; border-color: #4f46e5; color: #fff !important; }

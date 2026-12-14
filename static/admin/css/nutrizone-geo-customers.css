@@ -61,3 +61,5 @@
 .nzcm-pop .acts a{padding:4px 9px;border-radius:9px;background:#eef2ff;color:#4338ca;font-weight:700;text-decoration:none}
 @media (max-width:1100px){.nzcm-grid{grid-template-columns:1fr}.nzcm-map{height:62vh}}
 @media (max-width:640px){.nzcm-top{width:calc(100% - 24px)}.nzcm-metric{bottom:auto;top:64px;right:12px}.nzcm-legend{bottom:8px}.nzp-hero-actions{flex-wrap:wrap}}
+.nzcm-seg a{padding:6px 11px;border-radius:10px;font-size:12px;font-weight:700;color:var(--nz-text-secondary,#334155)!important;text-decoration:none!important}
+.nzcm-seg a.on{background:var(--nz-primary,#4f46e5);color:#fff!important}
