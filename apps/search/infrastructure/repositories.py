@@ -101,6 +101,14 @@ def _record_day(term: str, zero: int, now) -> None:
         logger.exception("Could not record search day")
 
 
+def _chip_worthy(display: str) -> bool:
+    """A short search word makes a suggestion chip; a pasted product title ("EthicSport Citrulline — limon ta'mi,
+    210 g"), a phone number or a barcode does not."""
+    text = display.strip()
+    return (2 <= len(text) <= 28 and len(text.split()) <= 3 and not any(ch in text for ch in "—–,()|/®™")
+            and not text.replace(" ", "").isdigit())
+
+
 def popular(limit: int = 8) -> list[str]:
     """Most searched terms of the last 30 days that currently find products -- the storefront's suggestion chips."""
     from apps.search.infrastructure.models import SearchTerm
@@ -108,6 +116,14 @@ def popular(limit: int = 8) -> list[str]:
     terms = cache.get(POPULAR_CACHE_KEY)
     if terms is None:
         since = timezone.now() - timedelta(days=POPULAR_WINDOW_DAYS)
-        terms = list(SearchTerm.objects.filter(last_seen__gte=since, last_results__gt=0).order_by("-searches", "-last_seen").values_list("display", flat=True)[:20])
+        rows = SearchTerm.objects.filter(last_seen__gte=since, last_results__gt=0).order_by("-searches", "-last_seen").values_list("display", flat=True)[:80]
+        terms, seen = [], set()
+        for display in rows:
+            key = display.strip().lower()
+            if _chip_worthy(display) and key not in seen:
+                seen.add(key)
+                terms.append(display.strip())
+            if len(terms) == 20:
+                break
         cache.set(POPULAR_CACHE_KEY, terms, POPULAR_TTL)
     return terms[:limit]

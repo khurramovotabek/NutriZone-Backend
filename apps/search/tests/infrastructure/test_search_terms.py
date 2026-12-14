@@ -101,3 +101,9 @@ def test_missing_terms_the_catalogue_now_finds_leave_the_missing_list(monkeypatc
     assert list(SearchTerm.objects.filter(last_results=0).values_list("term", flat=True)) == ["klomid"]
     assert repo.refresh_missing() == 0  # throttled: at most once per 10 minutes
     cache.delete(repo.MISSING_RECHECK_KEY)
+
+
+def test_popular_chips_skip_pasted_product_titles_and_numbers():
+    for term in ("omega 3", "EthicSport Citrulline — limon ta'mi, 210 g", "998901234567", "Optimum System Collagen Liquid Concentrate", "Omega 3"):
+        repo.record(term, 5)
+    assert repo.popular(8) == ["Omega 3"]  # one term, shown as last typed
