@@ -318,6 +318,11 @@ def _answer(conv_meta: dict, text: str, loc: str) -> tuple[str, list[str], list[
         meta["last"] = "callback"
         meta["_callback"] = phone
         return context.callback_reply(phone, loc), [], CHIPS["faq"][loc], meta
+    from apps.assistant.infrastructure.advisor import together
+
+    if (rule := together.answer(text, loc)) is not None:  # "omega 3 va d3 ni birga ichsa bo'ladimi" -- the pair's rule, not the nearest KB entry
+        meta["last"] = "together"
+        return rule, [], CHIPS["faq"][loc], meta
     profile = dict(meta.get("profile") or {})
     p = nlu.parse(text)
     profile.update(p.facts)
@@ -568,8 +573,12 @@ def _answer(conv_meta: dict, text: str, loc: str) -> tuple[str, list[str], list[
                         "en": f"\n\n📋 For a personal plan and doses, also send: {fields}."}[loc]
                 picked = None
                 if budget_now:
-                    kind = reco.STACKS.get(goal_now, reco.STACKS["health"])[0]
-                    sub = "isolate" if (goal_now == "weight_loss" and kind == "protein") else None
+                    # the goal's first product kind that the budget actually buys ("vazn olmoqchiman, 300 minggacha":
+                    # no protein tub at 300k, creatine is) -- else the first kind with its closest prices
+                    stack = reco.STACKS.get(goal_now, reco.STACKS["health"])
+                    sub_for = lambda k: "isolate" if (goal_now == "weight_loss" and k == "protein") else None  # noqa: E731
+                    kind = next((k for k in stack if expert.kind_search(k, loc, sub=sub_for(k), limit=1, max_price=int(budget_now))), stack[0])
+                    sub = sub_for(kind)
                     if (r := expert.budget_answer(kind, sub, int(budget_now), loc, sex=profile.get("sex"))) is not None:
                         picked = (r[0] + more, list(r[1]))
                 if picked is None and (best := brain._best_for_goal(goal_now, loc)) is not None:

@@ -35,7 +35,10 @@ INTENTS: dict[str, tuple[str, ...]] = {
 }
 
 GOALS: dict[str, tuple[str, ...]] = {
-    "muscle": ("massa", "mushak", "muskul", "kuch", "bulk", "muscle", "mass", "gain", "набор", "масс", "мышц", "сила", "kattalash"),
+    # "vazn olmoqchiman" / "semirmoqchiman" / "поправиться" = put on weight; "protein semirtiradimi" stays a question
+    "muscle": ("massa", "mushak", "muskul", "kuch", "bulk", "muscle", "mass", "gain", "набор", "масс", "мышц", "сила", "kattalash",
+               "vazn ol", "vazn yig", "vazn qo'sh", "vaznga kir", "semirmoq", "semiray", "semirish", "to'lishmoq", "to'lishay",
+               "набрать вес", "поправит", "put on weight"),
     "weight_loss": ("ozish", "ozmoq", "ozay", "ozdir", "ozib", "ozg'in", "vazn tashla", "vazn yo'qot", "vazn kamaytir", "qorin ket", "qornimni", "yog'dan qutul", "подтянут", "рельеф", "стройн", "yog' yoq", "quriti", "sushka", "похуд", "сброс", "сушк", "жиросжиг", "lose weight", "weight loss", "fat loss", "cut", "slim", "lean"),
     "endurance": ("chidam", "suzish", "suzuvchi", "suzaman", "плаван", "swim", "energiya", "yugur", "marafon", "velosiped", "futbol", "boks", "выносл", "энерги", "бег", "марафон", "endurance", "stamina", "running", "cardio", "energy"),
     "health": ("salomat", "sog'l", "immunitet", "vitamin", "здоров", "иммун", "витамин", "health", "immunity", "wellness"),
