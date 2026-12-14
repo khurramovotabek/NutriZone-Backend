@@ -220,10 +220,10 @@ JAZZMIN_SETTINGS = {
             {"name": _("Kuryerlar"), "url": "admin:ordering_courier_changelist", "icon": "fas fa-motorcycle", "permissions": ["ordering.view_courier"]},
             {"name": _("Yetkazib berish narxlari"), "url": "admin:ordering_deliverysettings_changelist", "icon": "fas fa-money-bill-wave", "permissions": ["ordering.change_deliverysettings"]},
         ],
-        # What shoppers search for -- above all what they search for and don't find (apps/search).
+        # Every page has ONE place in the sidebar: reports live under Analitika only (Qidiruv tahlili, Ombor
+        # hisobotlari, Operatorlar hisoboti), customer broadcasts under Telegram only. tests: test_sidebar_unique.
         "products": [
             {"name": _("Guruhlash"), "url": "admin:nz_product_grouping", "icon": "fas fa-layer-group", "permissions": ["products.change_product"]},
-            {"name": _("Qidiruv tahlili"), "url": "admin:search_searchterm_changelist", "icon": "fas fa-magnifying-glass-chart", "permissions": ["search.view_searchterm"]},
         ],
         "pricing": [
             {
@@ -258,11 +258,7 @@ JAZZMIN_SETTINGS = {
         ],
         "chat": [
             {"name": _("Chat markazi"), "url": "admin:nz_chat_admin", "icon": "fas fa-headset", "permissions": ["chat.view_conversationmodel"]},
-            {"name": _("Operatorlar hisoboti"), "url": "admin:nz_chat_report", "icon": "fas fa-chart-column", "permissions": ["chat.view_conversationrating"]},
             {"name": _("Chat sozlamalari"), "url": "admin:chat_chatsettings_changelist", "icon": "fas fa-sliders", "permissions": ["chat.change_chatsettings"]},
-        ],
-        "notifications": [
-            {"name": _("Xabar yuborish"), "url": "admin:nz_notify_send", "icon": "fas fa-paper-plane", "permissions": ["notifications.add_notificationbroadcast"]},
         ],
         "inventory": [
             {"name": _("Qoldiqlar"), "url": "admin:nz_wms_stock", "icon": "fas fa-cubes", "permissions": ["stores.view_stockmovement"]},
@@ -275,7 +271,6 @@ JAZZMIN_SETTINGS = {
             {"name": _("Inventarizatsiya"), "url": "admin:stores_stockcount_changelist", "icon": "fas fa-clipboard-check", "permissions": ["stores.view_stockcount"]},
             {"name": _("Ombor tarixi"), "url": "admin:stores_stockmovement_changelist", "icon": "fas fa-clock-rotate-left", "permissions": ["stores.view_stockmovement"]},
             {"name": _("Qo'lda +/− jurnali"), "url": "admin:stores_stockadjustment_changelist", "icon": "fas fa-scale-unbalanced", "permissions": ["stores.view_stockmovement"]},
-            {"name": _("Ombor hisobotlari"), "url": "admin:nz_wms_reports", "icon": "fas fa-chart-column", "permissions": ["stores.view_stockmovement"]},
         ],
     },
 }
