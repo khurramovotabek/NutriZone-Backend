@@ -52,6 +52,7 @@ def _post_card(post: BlogPost, locale: str = "uz") -> dict:
         "locale": locale if locale in post.translated_locales() else "uz",
         "cover_image_url": _image_url(post.cover_image_storage_path, post.cover_image_thumbnail_paths),
         "published_at": post.published_at.isoformat() if post.published_at else None,
+        "updated_at": post.updated_at.isoformat() if post.updated_at else None,
         "view_count": post.view_count,
         "reading_minutes": reading_minutes(body),
     }
