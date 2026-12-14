@@ -292,6 +292,7 @@ def detect_locale(text: str, fallback: str) -> str:
 
 def answer(conv_meta: dict, text: str, loc: str) -> tuple[str, list[str], list[str], dict]:
     """(reply text, product ids to show, quick-reply chips, updated meta). Pure sync -- DB reads only."""
+    text = nlu.spell_fix(text)  # "kreotin", "kolagen", "bisiaa", "креотин" -> the words every step below is written with
     # the language of this message, else the one the shopper last wrote in, else the site's
     loc = detect_locale(text, (conv_meta or {}).get("lang") or loc)
     reply, ids, chips, meta = _answer(conv_meta, text, loc)
@@ -557,6 +558,25 @@ def _answer(conv_meta: dict, text: str, loc: str) -> tuple[str, list[str], list[
             goal = kb.T["goal_name"][loc][profile.get("goal") or "muscle"]
             example = {"uz": f"175 sm, 72 kg, 28 yosh, {goal}, haftada 3 marta", "ru": f"175 см, 72 кг, 28 лет, {goal}, 3 раза в неделю",
                        "en": f"175 cm, 72 kg, 28 years, {goal}, 3 times a week"}[loc]
+            # "ozish uchun eng yaxshisi qaysi", "massa olmoqchiman, budjet 500 ming": a consultant answers first and asks
+            # for the details only to make the plan personal -- the questionnaire alone read as "I can't help yet"
+            goal_now = profile.get("goal")
+            wants_pick = brain._has(nlu.normalize(text), brain.BEST) or bool(WHICH_ONE.search(nlu.normalize(text)))
+            budget_now = p.facts.get("budget") or profile.get("budget")
+            if goal_now and (wants_pick or budget_now):
+                more = {"uz": f"\n\n📋 Shaxsiy reja va doza uchun yana yozing: {fields}.", "ru": f"\n\n📋 Для личного плана и дозировок напишите ещё: {fields}.",
+                        "en": f"\n\n📋 For a personal plan and doses, also send: {fields}."}[loc]
+                picked = None
+                if budget_now:
+                    kind = reco.STACKS.get(goal_now, reco.STACKS["health"])[0]
+                    sub = "isolate" if (goal_now == "weight_loss" and kind == "protein") else None
+                    if (r := expert.budget_answer(kind, sub, int(budget_now), loc, sex=profile.get("sex"))) is not None:
+                        picked = (r[0] + more, list(r[1]))
+                if picked is None and (best := brain._best_for_goal(goal_now, loc)) is not None:
+                    picked = (best.text, list(best.product_ids))  # its own last line asks for height / weight / age
+                if picked is not None:
+                    meta["last"] = "best"
+                    return prefix + picked[0], picked[1], CHIPS["after_reco"][loc], meta
             ids = []
             if profile.get("goal"):  # while we wait for the details, the goal's best sellers are already on screen
                 for kind in reco.STACKS.get(profile["goal"], reco.STACKS["health"]):  # the goal's own stack (protein, creatine...), not loose goal tags

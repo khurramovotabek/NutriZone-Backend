@@ -138,6 +138,68 @@ _APOS_FIX = [
 ]
 
 
+# Product / body words the advisor's intents and knowledge are written with. A shopper's misspelling of one ("kreotin",
+# "glutamn", "kolagen", "креотин") is put right before anything else reads the message (spell_fix): every regex
+# downstream matches the correct word only, and "kreotin qanday ichiladi" listed electrolytes instead of the creatine dose.
+SPELL_VOCAB = (
+    "protein", "kreatin", "geyner", "glutamin", "kollagen", "karnitin", "vitamin", "multivitamin", "magniy", "melatonin",
+    "izolyat", "kazein", "preworkout", "predtren", "elektrolit", "izotonik", "ashvaganda", "tribulus", "testosteron",
+    "probiotik", "glyukozamin", "xondroitin", "sitrullin", "arginin", "kofein", "kalsiy", "omega", "biotin", "gidrolizat",
+    "протеин", "креатин", "гейнер", "глютамин", "коллаген", "карнитин", "витамин", "мультивитамин", "мелатонин", "изолят",
+    "казеин", "предтрен", "электролит", "магний", "кальций", "аргинин", "цитруллин", "биотин", "омега",
+)
+# Real words one typo away from a vocabulary word -- never "corrected": potassium is not calcium, carotene / carnosine are
+# not carnitine, a prebiotic is not a probiotic; English spellings and declined Russian forms are already right.
+SPELL_KNOWN = (
+    "kaliy", "kalij", "kofe", "karotin", "karnozin", "prebiotik", "general", "generic", "gidroliz", "glukozamin", "glyutamin",
+    "kalciy", "kaltsiy", "kalsii", "electrolyt", "probiotic", "isotonic", "ashwagand", "ashvagand", "glutamine", "creatin",
+    "collagen", "carnitin", "melaton", "magnes", "calcium", "biotic", "casein", "isolat", "hydroly", "gainer", "omega",
+    "каротин", "карнозин", "калий", "кальци", "магни", "пребиотик", "пробиотик", "аргинин", "глюкозамин", "гидролиз",
+)
+# Spoken / phonetic spellings no edit distance reaches
+SPELL_ALIASES = {
+    "bisiaa": "bcaa", "bisiey": "bcaa", "bisiei": "bcaa", "bisia": "bcaa", "bsaa": "bcaa", "бсаа": "bcaa", "бцаа": "bcaa", "бисиаа": "bcaa",
+    "tukilyapti": "to'kilyapti", "tukilyapdi": "to'kilyapti", "tokilyapti": "to'kilyapti", "tokilyapdi": "to'kilyapti", "tukilib": "to'kilib", "tokilib": "to'kilib",
+}
+_WORD = re.compile(r"[a-zа-яёўқғҳ']+", re.IGNORECASE)
+
+
+@functools.lru_cache(maxsize=8192)
+def _fix_word(word: str) -> str:
+    w = word.lower()
+    if w in SPELL_ALIASES:
+        return SPELL_ALIASES[w]
+    if len(w) < 5 or "'" in w:
+        return word
+    if any(v.startswith(w) or w.startswith(v) for v in SPELL_VOCAB) or any(w.startswith(k) for k in SPELL_KNOWN):
+        return word  # the word itself, a form of it ("kreatinni"), a stem, or a real word that only looks like a typo
+    from apps.products.infrastructure.smart_search import damerau
+
+    best, best_d, tie = None, 99, False
+    for v in SPELL_VOCAB:
+        if v[0] != w[0] or abs(len(w) - len(v)) > 6:
+            continue
+        allowed = 1 if len(v) <= 7 else 2
+        # the whole word, or its start when an ending follows ("kreotinni", "kolagenmi")
+        d, suffix = damerau(w, v, allowed + 1), ""
+        if len(w) > len(v):
+            for cut in (len(v) - 1, len(v), len(v) + 1):
+                dp = damerau(w[:cut], v, allowed + 1)
+                if dp < d:
+                    d, suffix = dp, w[cut:]
+        if d <= allowed:
+            if d < best_d:
+                best, best_d, tie, best_suffix = v, d, False, suffix
+            elif d == best_d and v != best:
+                tie = True
+    return best + best_suffix if best and not tie else word
+
+
+def spell_fix(text: str) -> str:
+    """The shopper's message with misspelt product words corrected; everything else exactly as typed."""
+    return _WORD.sub(lambda m: _fix_word(m.group(0)), text or "")
+
+
 def normalize(text: str) -> str:
     out = re.sub(r"\s+", " ", (text or "").lower().translate(APOS)).strip()
     for pattern, repl in _APOS_FIX:
