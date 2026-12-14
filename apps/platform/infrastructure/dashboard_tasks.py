@@ -124,7 +124,9 @@ def _missed_searches() -> list[Task]:
     from datetime import timedelta
 
     from apps.search.infrastructure.models import SearchTerm
+    from apps.search.infrastructure.repositories import refresh_missing
 
+    refresh_missing()
     rows = list(SearchTerm.objects.filter(last_results=0, last_seen__gte=timezone.now() - timedelta(days=7)).order_by("-searches").values_list("display", flat=True)[:3])
     if not rows:
         return []

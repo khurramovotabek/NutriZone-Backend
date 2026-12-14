@@ -61,6 +61,9 @@ class SearchTermAdmin(ExcelExportMixin, PremiumListMixin, admin.ModelAdmin):
 
     def changelist_view(self, request, extra_context=None):
         from apps.platform.infrastructure import business_analytics as ba
+        from apps.search.infrastructure.repositories import refresh_missing
+
+        refresh_missing()
         from apps.platform.infrastructure import period_filter
 
         picked = any(request.GET.get(k) for k in ("p", "from"))

@@ -26,6 +26,8 @@ def record(raw_query: str, results: int, locale: str = "") -> None:
     term = normalize(display)[:MAX_LEN]
     if len(term) < MIN_LEN:
         return
+    if results == 0:
+        results = _catalogue_matches(display)
     now = timezone.now()
     zero = 1 if results == 0 else 0
     try:
@@ -42,6 +44,42 @@ def record(raw_query: str, results: int, locale: str = "") -> None:
         logger.exception("Could not record search term")
         return
     _record_day(term, zero, now)
+
+
+def _catalogue_matches(query: str) -> int:
+    """How many products the term finds in the whole catalogue, without the shopper's filters. A search inside a
+    category, brand or price range can come back empty although the shop sells the thing ("omega" inside Proteinlar):
+    counted as "Topilmadi" that filled the Dashboard's missing-demand list with omega, bcaa and whey (2026-12-14).
+    Uses the in-memory smart-search index -- no database query. Never raises."""
+    try:
+        from apps.products.infrastructure.smart_search import search
+
+        return len(search(query).product_ids)
+    except Exception:  # noqa: BLE001
+        logger.exception("Could not re-check a zero-result search")
+        return 0
+
+
+MISSING_RECHECK_KEY = "search:missing-recheck:v1"
+
+
+def refresh_missing(limit: int = 400) -> int:
+    """Terms listed as "Topilmadi" that the catalogue finds today (the product was added, a synonym learned, or the
+    empty result came from the shopper's filters) get their current result count -- so the Dashboard's
+    missing-demand list shows only what the shop really lacks. At most once per 10 minutes; never raises."""
+    from apps.search.infrastructure.models import SearchTerm
+
+    if not cache.add(MISSING_RECHECK_KEY, 1, 600):
+        return 0
+    fixed = 0
+    try:
+        for pk, display in SearchTerm.objects.filter(last_results=0).order_by("-last_seen").values_list("pk", "display")[:limit]:
+            found = _catalogue_matches(display)
+            if found:
+                fixed += SearchTerm.objects.filter(pk=pk, last_results=0).update(last_results=found)
+    except Exception:  # noqa: BLE001
+        logger.exception("Could not re-check missing search terms")
+    return fixed
 
 
 def _record_day(term: str, zero: int, now) -> None:
