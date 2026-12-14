@@ -25,6 +25,7 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.identity.domain.exceptions import AccountBlockedError
+from apps.identity.infrastructure import site_language
 from apps.identity.infrastructure.repositories import DjangoRoleAssignmentRepository, DjangoUserRepository
 
 
@@ -108,5 +109,8 @@ class JWTIdentityAuthentication(BaseAuthentication):
 
         assignment_repo = DjangoRoleAssignmentRepository()
         store_ids = assignment_repo.list_store_ids_for_user(user_id)
+
+        # The storefront says which language the shopper is reading (X-Client-Locale): messages follow it.
+        site_language.remember(user_id, site_language.from_request(request), current=user.language)
 
         return (IdentityUserProxy(user, store_ids), token)

@@ -187,6 +187,9 @@ class RequestTelegramLoginCodeView(APIView):
 
         try:
             with timed("identity.request_telegram_otp"):
+                from apps.identity.infrastructure import site_language
+
+                site_language.remember_for_phone(serializer.validated_data["phone_number"], site_language.from_request(request))
                 composition.build_request_telegram_otp().execute(
                     phone_number_raw=serializer.validated_data["phone_number"], ip_address=_client_ip(request)
                 )
