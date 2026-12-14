@@ -598,3 +598,22 @@ def test_audience_and_body_words(query, name):
     target = _entry(name)
     other = _entry("Applied Nutrition Creatine Monohydrate")
     assert ss.search(query, [other, target]).product_ids[:1] == [target.id]
+
+
+@pytest.mark.parametrize("query, name", [
+    ("bisiaa", "OstroVit BCAA 2-1-1"),  # BCAA said letter by letter
+    ("sochlar uchun", "Solgar Skin, Nails & Hair"),
+    ("teri uchun", "OstroVit Biotin Plus"),
+    ("keto", "Olimp MCT Oil 400 ml"),
+    ("laktozasiz", "OstroVit Whey Protein Isolate"),
+    ("lactose free protein", "OstroVit Whey Protein Isolate"),
+])
+def test_2026_12_14_vocabulary(query, name):
+    target = _entry(name)
+    others = [_entry("Optimum Nutrition Serious Mass"), _entry("California Gold Nutrition LactoBif 30 Billion"), _entry("ChildLife Vitamin K2 drops")]
+    assert ss.search(query, [*others, target]).product_ids[:1] == [target.id]
+
+
+def test_suggestion_offers_only_the_words_that_were_typed():
+    index = [_entry("Optimum Nutrition Serious Mass 5.4 kg"), _entry("Applied Nutrition Creatine Monohydrate")]
+    assert ss.search("siriyus mass", index).suggestion == "serious mass"

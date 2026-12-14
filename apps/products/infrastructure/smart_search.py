@@ -214,6 +214,10 @@ _FIELD_WEIGHTS = {"name": 1.0, "brand": 0.97, "category": 0.9, "code": 1.0, "tag
 # A product whose own name/category/tags contain any word of a group is indexed under the whole group.
 CONCEPTS: tuple[tuple[str, ...], ...] = (
     ("protein", "proteini", "whey", "vey", "izolyat", "isolate", "kazein", "casein", "oqsil", "протеин", "белок", "сывороточный", "изолят", "казеин"),
+    # hair / skin / nails: the shopper names the body part, the label "Skin, Nails & Hair", "Biotin", "Hair Vitamins"
+    ("soch", "sochlar", "teri", "tirnoq", "tirnoqlar", "hair", "skin", "nails", "nail", "biotin", "волосы", "волос", "кожа", "кожи", "ногти", "ногтей", "биотин"),
+    # keto: MCT oil / ketone products; without them "keto" corrected itself to "K2" and ketchup
+    ("keto", "ketogenic", "ketone", "ketones", "mct", "кето", "кетогенный"),
     ("kreatin", "creatine", "креатин"),
     ("gainer", "geyner", "гейнер", "углеводы", "carbs"),
     ("bcaa", "eaa", "amino", "aminokislota", "aminokislotalar", "аминокислоты", "глютамин", "glutamine", "glutamin"),
@@ -261,6 +265,10 @@ ALIASES: dict[str, str] = {
     # LifeSport is the chain whose branches sell our catalogue -- its name means the shelf, not "Liver Support"
     "lifesport": "protein",
     "stimsiz": "stimulyatorsiz", "kofeinsiz": "stimulyatorsiz",
+    # BCAA said letter by letter ("би-си-эй-эй" -> "bisiaa") -- no typo distance reaches "bcaa" from these
+    "bisiaa": "bcaa", "bisiey": "bcaa", "bisiei": "bcaa", "bisieyey": "bcaa", "bisieiei": "bcaa", "bisia": "bcaa", "bitsaa": "bcaa",
+    # lactose-free = an isolate (the advisor's answer too): "laktozasiz" had corrected itself to "LactoBif ... asiz"
+    "laktozasiz": "izolyat", "laktozsiz": "izolyat", "lactosefree": "izolyat", "bezlaktoznii": "izolyat", "bezlaktozny": "izolyat",
 }
 
 # Words that carry no product meaning in a query ("ozish uchun", "протеин для массы", "protein for women" keeps "women").
@@ -293,6 +301,7 @@ PAIR_ALIASES: dict[tuple[str, str], str] = {
     ("bez", "kofeina"): "stimulyatorsiz", ("bez", "stimulyatorov"): "stimulyatorsiz",
     ("osimlik", "proteini"): "vegan protein", ("osimlik", "protein"): "vegan protein", ("osimlik", "oqsili"): "vegan protein",
     ("rastitelnii", "protein"): "vegan protein", ("rastitelnii", "belok"): "vegan protein", ("plant", "protein"): "plant protein",
+    ("lactose", "free"): "izolyat", ("laktoza", "free"): "izolyat", ("bez", "laktozi"): "izolyat", ("bez", "laktozy"): "izolyat",
 }
 # Words that mean "sports nutrition in general": the query's other words ("sportpit kreatin") say which kind.
 SHELF_WORDS = frozenset({"sportpit", "sportivnoe", "pitanie", "pitaniya", "lifesport"})
@@ -337,7 +346,7 @@ def _index_cache_key() -> str:
     return f"smart_search:index:{_SCHEMA}:v{version}"
 
 
-_SCHEMA = "s3"  # bump when IndexedProduct changes shape: a pickled older index must not be served
+_SCHEMA = "s4"  # bump when IndexedProduct changes shape or CONCEPTS change (s4: hair/skin, keto): a pickled older index must not be served
 _LOCAL: dict = {}  # this process's copy of the current index version -- unpickling thousands of entries per search is the slow part
 _LAST_KEY = "smart_search:index:last"  # the newest index ever built, any version: what a process serves while a rebuild runs
 _BUILD_LOCK = "smart_search:building:"
@@ -1052,6 +1061,17 @@ def _kind_shelf(scored) -> tuple[str | None, frozenset]:
     return kind, ids
 
 
+def _closest_words(display: str, original: str) -> str:
+    """A typed word matched a run of words written together ("siriyus" ~ "seriousmass", "izolat" ~ "isolatechocolate..."):
+    offer only the leading words that spell it -- "serious", not "serious mass" (+ the shopper's own "mass" = "mass mass")."""
+    words = display.split()
+    if len(words) < 2:
+        return display
+    target = phonetic(normalize(original))
+    best = min(range(1, len(words) + 1), key=lambda n: (damerau(phonetic(normalize("".join(words[:n]))), target), n))
+    return " ".join(words[:best])
+
+
 def _suggestion(tokens: list[str], scored) -> str | None:
     """The top result's own spelling of each word the shopper mistyped -- offered only when something was actually corrected."""
     if not scored:
@@ -1060,7 +1080,7 @@ def _suggestion(tokens: list[str], scored) -> str | None:
     corrected = []
     changed = False
     for original, (word_key, score) in zip(tokens, per_token, strict=True):
-        display = top.display_words.get(word_key, original)
+        display = _closest_words(top.display_words.get(word_key, original), original)
         # a completed word ("batonchik" -> "batonchiklar") is not a typo: only a real correction is offered
         if score >= MATCH_THRESHOLD and score < 0.88 and phonetic(display) != phonetic(original) and not phonetic(display).startswith(phonetic(original)):
             corrected.append(display)
