@@ -12,7 +12,8 @@ pytestmark = pytest.mark.django_db
 G = "{http://base.google.com/ns/1.0}"
 
 ITEM = {"id": "ON-WHEY-2LB", "group": "a3540d3f-dd63-4386-b0f5-95e27cedeab6", "title": "Optimum Nutrition Gold Standard & Whey <2 lb>",
-        "description": "Zardob proteini", "link": "https://nutrizone.uz/products/on-whey", "image": "https://api.nutrizone.uz/media/x.jpg", "images": [],
+        "description": "Zardob proteini", "link": "https://nutrizone.uz/products/on-whey", "image": "https://api.nutrizone.uz/media/x.jpg",
+        "images": ["https://api.nutrizone.uz/media/y.jpg", "https://api.nutrizone.uz/media/z.jpg"],
         "price": 1349000, "sale_price": 1150000, "currency": "UZS", "in_stock": True, "brand": "Optimum Nutrition", "gtin": "748927028669",
         "mpn": "ON-WHEY-2LB", "category": "Sport ozuqalari > Proteinlar", "category_id": ""}
 
@@ -30,7 +31,8 @@ def test_google_feed():
     assert first.find(f"{G}price").text == "1349000 UZS" and first.find(f"{G}sale_price").text == "1150000 UZS"
     assert first.find(f"{G}title").text == ITEM["title"] and first.find(f"{G}gtin").text == "748927028669"
     assert second.find(f"{G}availability").text == "out_of_stock" and second.find(f"{G}sale_price") is None
-    assert second.find(f"{G}mpn").text == "ON-WHEY-2LB"
+    assert [e.text for e in first.findall(f"{G}additional_image_link")] == ITEM["images"]
+    assert second.find(f"{G}mpn") is None and second.find(f"{G}identifier_exists") is None  # brand known, SKU is not an MPN
     assert "Спортивное питание" in root.find("./channel/description").text
 
 
@@ -53,7 +55,7 @@ def test_yandex_feed():
 
 
 def test_endpoint_serves_xml():
-    cache.delete_many([f"feeds:{k}:{lang}:v1" for k in ("google", "yandex") for lang in feed.LOCALES])
+    cache.delete_many([f"feeds:{k}:{lang}:v2" for k in ("google", "yandex") for lang in feed.LOCALES])
     c = Client()
     r = c.get("/api/v1/products/feeds/google.xml?locale=uz")
     assert r.status_code == 200 and r["Content-Type"].startswith("application/xml")

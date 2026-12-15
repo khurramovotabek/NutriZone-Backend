@@ -85,6 +85,7 @@ def items(locale: str = "uz") -> list[dict]:
     from apps.products.infrastructure.selectors import (
         CatalogSelector,
         _translated_description,
+        _resolve_media_url,
         _translated_name,
         valid_gtin,
     )
@@ -118,7 +119,12 @@ def items(locale: str = "uz") -> list[dict]:
                 "description": desc,
                 "link": f"{site()}{_prefix(locale)}/products/{slug}",
                 "image": c["primary_image_path"],
-                "images": [],
+                # the rest of the product's photos (Merchant Center shows them as extra images, up to 10)
+                "images": [u for u in dict.fromkeys(
+                    _resolve_media_url(m.storage_path)
+                    for m in sorted((m for m in row.media.all() if m.media_role in ("primary", "gallery") and m.variant_id is None),
+                                    key=lambda m: (0 if m.media_role == "primary" else 1, m.sort_order))
+                ) if u and u != c["primary_image_path"]][:10],
                 "price": int(float(old)) if old and float(old) > float(price) else int(float(price)),
                 "sale_price": int(float(price)) if old and float(old) > float(price) else None,
                 "currency": c.get("currency") or "UZS",
@@ -155,6 +161,7 @@ def google_xml(locale: str = "uz") -> str:
                   f"<g:id>{_x(it['id'])}</g:id>", f"<g:item_group_id>{_x(it['group'])}</g:item_group_id>",
                   f"<g:title>{_x(it['title'])}</g:title>", f"<g:description>{_x(it['description'])}</g:description>",
                   f"<g:link>{_x(it['link'])}</g:link>", f"<g:image_link>{_x(it['image'])}</g:image_link>",
+                  *(f"<g:additional_image_link>{_x(u)}</g:additional_image_link>" for u in it.get("images") or []),
                   f"<g:availability>{'in_stock' if it['in_stock'] else 'out_of_stock'}</g:availability>",
                   f"<g:price>{it['price']} {_x(it['currency'])}</g:price>",
                   *( [f"<g:sale_price>{it['sale_price']} {_x(it['currency'])}</g:sale_price>"] if it["sale_price"] else []),
@@ -162,7 +169,7 @@ def google_xml(locale: str = "uz") -> str:
                   *( [f"<g:product_type>{_x(it['category'])}</g:product_type>"] if it["category"] else []),
                   *( [f"<g:brand>{_x(it['brand'])}</g:brand>"] if it["brand"] else []),
                   *( [f"<g:gtin>{_x(it['gtin'])}</g:gtin>"] if it["gtin"] else []),
-                  *( [f"<g:mpn>{_x(it['mpn'])}</g:mpn>"] if it["mpn"] and not it["gtin"] else []),
+                  # no g:mpn: our SKU is not the manufacturer's part number, and Google treats a made-up one as wrong data
                   *( ["<g:identifier_exists>no</g:identifier_exists>"] if not it["gtin"] and not it["brand"] else []),
                   "</item>"]
     lines += ["</channel>", "</rss>"]
@@ -222,7 +229,7 @@ def yandex_yml(locale: str = "ru") -> str:
 
 def cached(kind: str, locale: str) -> str:
     locale = locale if locale in LOCALES else ("ru" if kind == "yandex" else "uz")
-    key = f"feeds:{kind}:{locale}:v1"
+    key = f"feeds:{kind}:{locale}:v2"
     body = cache.get(key)
     if body is None:
         body = google_xml(locale) if kind == "google" else yandex_yml(locale)
