@@ -463,7 +463,7 @@ class StatisticsSelector:
 
         ranked = sorted(product_totals.items(), key=lambda item: (-item[1], str(item[0])))[:limit]  # quantity desc, id as deterministic tiebreak
         product_ids = [pid for pid, _ in ranked]
-        products_by_id = {p.id: p for p in orm.Product.objects.filter(id__in=product_ids).prefetch_related("translations")}
+        products_by_id = {p.id: p for p in orm.Product.objects.filter(id__in=product_ids).prefetch_related("translations", "media", "variants")}
 
         results = []
         for product_id, quantity_sold in ranked:
@@ -605,6 +605,15 @@ def _bulk_default_variant_prices(products: list) -> dict:
     return result
 
 
+def _content_changed_at(row, translations, price_info: dict | None):
+    """Latest updated_at over the product, its translations, variants and photos (all prefetched) and its price."""
+    stamps = [row.updated_at, *(t.updated_at for t in translations), *(v.updated_at for v in row.variants.all()),
+              *(m.updated_at for m in row.media.all())]
+    if price_info and price_info.get("changed_at"):
+        stamps.append(price_info["changed_at"])
+    return max(x for x in stamps if x is not None)
+
+
 def _price_payload(entry) -> dict:
     """
     What the shopper pays and what it's marked down from, for one PriceListEntry.
@@ -619,7 +628,8 @@ def _price_payload(entry) -> dict:
     compare_at = entry.compare_at_price_amount
     if compare_at is None or compare_at <= effective:
         compare_at = entry.base_price_amount if entry.base_price_amount > effective else None
-    return {"amount": str(effective), "currency": entry.price_list.currency, "compare_at_amount": str(compare_at) if compare_at is not None else None}
+    return {"amount": str(effective), "currency": entry.price_list.currency, "compare_at_amount": str(compare_at) if compare_at is not None else None,
+            "changed_at": getattr(entry, "updated_at", None)}
 
 
 def _discount_fields(price_info: dict | None) -> dict:
@@ -1022,6 +1032,9 @@ def _product_card(row: orm.Product, locale: str | None = None, include_variants:
         "category_id": str(row.category_id) if row.category_id else None,
         "primary_image_path": _resolve_media_url(primary_media.storage_path) if primary_media else None,
         "created_at": row.created_at.isoformat(),
+        # when anything a shopper sees last changed (texts, photos, sizes, price) -- the sitemap's lastmod, so a
+        # search engine re-reads a page whose price or photos moved instead of trusting the creation date
+        "updated_at": _content_changed_at(row, all_translations, price_info).isoformat(),
         "price": price_info["amount"] if price_info else None,
         "currency": price_info["currency"] if price_info else None,
         **_discount_fields(price_info),

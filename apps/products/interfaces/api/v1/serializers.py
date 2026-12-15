@@ -67,6 +67,7 @@ class PublicProductListSerializer(serializers.Serializer):
     category_id = serializers.CharField(allow_null=True)
     primary_image_path = serializers.CharField(allow_null=True)
     created_at = serializers.CharField()
+    updated_at = serializers.CharField(help_text="Last change to the texts, photos, variants or price -- the sitemap's lastmod")
 
 
 class PublicProductDetailSerializer(serializers.Serializer):
@@ -81,6 +82,7 @@ class PublicProductDetailSerializer(serializers.Serializer):
     category_id = serializers.CharField(allow_null=True)
     primary_image_path = serializers.CharField(allow_null=True)
     created_at = serializers.CharField()
+    updated_at = serializers.CharField(help_text="Last change to the texts, photos, variants or price -- the sitemap's lastmod")
     price = serializers.CharField(allow_null=True)
     currency = serializers.CharField(allow_null=True)
     rating_average = serializers.FloatField(allow_null=True)
