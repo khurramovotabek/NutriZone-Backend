@@ -101,14 +101,32 @@ def _stock() -> list[Task]:
                  reverse("admin:stores_reorderrule_changelist"), "fa-boxes-stacked", "#e11d48" if empty else "#f59e0b", URGENT if empty else HIGH)]
 
 
-def _expiry() -> list[Task]:
+def _expiring_units(today) -> int:
+    """Units expiring within EXPIRY_DAYS. Walking every stock batch took a third of the dashboard home's time, and the
+    figure moves by the day -- kept 5 minutes (the Muddati page itself always reads live batches)."""
+    from django.core.cache import cache
+
     from apps.stores.infrastructure import planning_service as plan
 
-    today = timezone.localdate()
-    soon = [ly for ly in plan.layers() if ly.expiry and 0 <= (ly.expiry - today).days <= EXPIRY_DAYS]
-    if not soon:
+    key = f"nutrizone:analytics:home-expiry:{today.isoformat()}"
+    try:
+        hit = cache.get(key)
+    except Exception:  # noqa: BLE001 - cache down: compute
+        hit = None
+    if hit is not None:
+        return hit
+    units = sum(ly.quantity for ly in plan.layers() if ly.expiry and 0 <= (ly.expiry - today).days <= EXPIRY_DAYS)
+    try:
+        cache.set(key, units, 300)
+    except Exception:  # noqa: BLE001
+        pass
+    return units
+
+
+def _expiry() -> list[Task]:
+    units = _expiring_units(timezone.localdate())
+    if not units:
         return []
-    units = sum(ly.quantity for ly in soon)
     return [Task("expiry", "Muddati yaqin mahsulotlar", units, f"{EXPIRY_DAYS} kun ichida tugaydi — chegirma bilan soting", reverse("admin:nz_wms_expiry"), "fa-calendar-xmark", "#ea580c", HIGH)]
 
 
