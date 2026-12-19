@@ -129,6 +129,7 @@ def analytics_view(request):
             "orders": reverse("admin:ordering_ordermodel_changelist"), "sales": reverse("admin:pos_salemodel_changelist"),
             "stock": reverse("admin:nz_wms_stock"), "expiry": reverse("admin:nz_wms_expiry"), "chat": reverse("admin:nz_chat_admin"),
             "reorder": reverse("admin:stores_reorderrule_changelist"), "wms_reports": reverse("admin:nz_wms_reports"),
+            "carts": reverse("admin:cart_cartmodel_changelist"),
         },
     }
     return render(request, "admin/analytics.html", ctx)

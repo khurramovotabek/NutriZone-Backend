@@ -180,3 +180,38 @@ class TestDeeperSections:
         c.force_login(user)
         r = c.get("/django-admin/analytics/export.xlsx?p=7d")
         assert r.status_code == 200 and r["Content-Type"].startswith("application/vnd.openxmlformats")
+
+
+class TestWebsiteFunnel:
+    def test_visitors_to_carts_to_orders_with_bots_left_out(self):
+        from apps.cart.infrastructure.models import CartItemModel, CartModel
+        from apps.identity.infrastructure.models import VisitorDay, VisitorDevice
+
+        now = timezone.now()
+        today = now.astimezone(TZ).date()
+        for i, (cls, bot) in enumerate((("mobile", False), ("mobile", False), ("desktop", False), ("desktop", True))):
+            d = VisitorDevice.objects.create(key=f"k-{uuid.uuid4().hex}", device_class=cls, os="Android", is_bot=bot, first_seen=now, last_seen=now,
+                                             in_app="telegram" if i == 0 else "")
+            VisitorDay.objects.create(device=d, day=today)
+        carts = [CartModel.objects.create(code=f"C{uuid.uuid4().hex[:10].upper()}") for _ in range(2)]
+        for c in carts:
+            CartItemModel.objects.create(cart=c, product_variant_id=uuid.uuid4(), quantity=1)
+        order = _order(now, Decimal("100000"), status="delivered")
+        order.cart_id = carts[0].id
+        order.save(update_fields=["cart_id"])
+
+        f = ba._funnel(ba.period("today"))
+        values = {s["key"]: s["value"] for s in f["steps"]}
+        assert values == {"visitors": 3, "carts": 2, "orders": 1, "delivered": 1}
+        assert f["abandoned"] == 1 and f["abandon_rate"] == 50.0
+        assert f["conversion"] == 33.3
+        assert {d["label"]: d["count"] for d in f["devices"]} == {"Telefon": 2, "Kompyuter": 1}
+        assert f["in_app"] == [{"label": "Telegram", "count": 1}]
+        assert ba._funnel(ba.period("today"), store_ids=[uuid.uuid4()]) is None  # a branch view has no website funnel
+
+    def test_analytics_page_shows_the_funnel(self):
+        user = get_user_model().objects.create_superuser(username=f"a_{uuid.uuid4().hex[:6]}", password="x-pass-12345")
+        c = Client()
+        c.force_login(user)
+        body = c.get("/django-admin/analytics/").content.decode()
+        assert "Sayt voronkasi" in body and "Tashlab ketilgan savat" in body

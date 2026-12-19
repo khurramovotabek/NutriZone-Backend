@@ -594,7 +594,9 @@ def _bulk_default_variant_prices(products: list) -> dict:
         variant_ids.append(representative.id)
 
     prices_by_variant = {}
-    for entry in PriceListEntryModel.objects.filter(product_variant_id__in=variant_ids).select_related("price_list").order_by("product_variant_id"):
+    entries = (PriceListEntryModel.objects.filter(product_variant_id__in=variant_ids).select_related("price_list").order_by("product_variant_id")
+               .only("id", "product_variant_id", "base_price_amount", "sale_price_amount", "compare_at_price_amount", "updated_at", "price_list__id", "price_list__currency"))
+    for entry in entries:
         prices_by_variant.setdefault(entry.product_variant_id, entry)
 
     result = {}

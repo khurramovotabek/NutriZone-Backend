@@ -60,11 +60,14 @@ def cost_info(variant_ids) -> dict:
 
     ids = list({v for v in variant_ids if v})
     out: dict = {}
-    for row in StockReceiptItem.objects.filter(product_variant_id__in=ids, unit_cost__isnull=False, unit_cost__gt=0).order_by("product_variant_id", "-receipt__created_at").values("product_variant_id", "unit_cost"):
+    latest = (StockReceiptItem.objects.filter(product_variant_id__in=ids, unit_cost__isnull=False, unit_cost__gt=0)
+              .order_by("product_variant_id", "-receipt__created_at").distinct("product_variant_id"))  # newest per variant, not every line
+    for row in latest.values("product_variant_id", "unit_cost"):
         out.setdefault(row["product_variant_id"], (row["unit_cost"], COST_RECEIPT))
     missing = [v for v in ids if v not in out]
     if missing:
-        rows = PriceListEntryModel.objects.filter(product_variant_id__in=missing, cost_price_amount__gt=0, price_list__status="active").order_by("product_variant_id", "price_list__created_at")
+        rows = (PriceListEntryModel.objects.filter(product_variant_id__in=missing, cost_price_amount__gt=0, price_list__status="active")
+                .order_by("product_variant_id", "price_list__created_at").distinct("product_variant_id"))
         for vid, cost in rows.values_list("product_variant_id", "cost_price_amount"):
             out.setdefault(vid, (cost, COST_CATALOG))
     missing = [v for v in ids if v not in out]

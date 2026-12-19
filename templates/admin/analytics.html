@@ -1,7 +1,7 @@
 {% extends "admin/base_site.html" %}
 {% load i18n static nza %}
 {# Dashboard → Analitika (apps/platform/infrastructure/analytics_view.py; numbers: business_analytics.build). #}
-{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/css/nutrizone-analytics.css' %}?v=6">{% endblock %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/css/nutrizone-analytics.css' %}?v=7">{% endblock %}
 {% block breadcrumbs %}<ol class="breadcrumb"><li class="breadcrumb-item"><a href="{% url 'admin:index' %}">{% translate "Home" %}</a></li><li class="breadcrumb-item active">{{ title }}</li></ol>{% endblock %}
 {% block content_title %}{% endblock %}
 {% block content %}
@@ -248,6 +248,32 @@
       {% else %}<p class="nza-empty">Buyurtmalar bo'limi yuklanmadi.</p>{% endif %}
     </article>
   </section>
+
+  {# ------------------------------------------------------------ website funnel #}
+  {% if r.funnel %}{% with f=r.funnel %}
+  <section class="nza-card nza-funnel" aria-label="Sayt voronkasi">
+    <div class="nza-card-head"><h3><i class="fas fa-filter" aria-hidden="true"></i> Sayt voronkasi</h3>
+      <span class="nza-muted">Konversiya: <b>{% if f.conversion is not None %}{{ f.conversion }}%{% else %}—{% endif %}</b>{% if f.prev_conversion is not None %} · oldingi davr {{ f.prev_conversion }}%{% endif %}</span></div>
+    <div class="nza-fn-grid">
+      <ol class="nza-fn-steps">
+        {% for st in f.steps %}<li class="nza-fn-{{ st.key }}">
+          <div class="nza-fn-top"><span><i class="fas {{ st.icon }}" aria-hidden="true"></i> {{ st.label }}</span><b>{{ st.value }}</b>{{ st.change|trend:"ta" }}</div>
+          <div class="nza-fn-bar"><span style="width:{{ st.width }}%"></span></div>
+          {% if st.step_rate is not None %}<small class="nza-fn-rate">oldingi qadamdan <b>{{ st.step_rate }}%</b></small>{% endif %}
+        </li>{% endfor %}
+      </ol>
+      <div class="nza-fn-side">
+        <div class="nza-minis">
+          <a href="{{ links.carts }}" class="{% if f.abandon_rate and f.abandon_rate >= 70 %}is-warn{% endif %}"><span>Tashlab ketilgan savat</span><b>{{ f.abandoned }}</b><small>{% if f.abandon_rate is not None %}{{ f.abandon_rate }}%{% endif %}</small></a>
+          <div><span>Savatdan buyurtmaga</span><b>{% if f.cart_to_order is not None %}{{ f.cart_to_order }}%{% else %}—{% endif %}</b></div>
+          <div><span>Kirgan mijozlar</span><b>{{ f.sign_ins }}</b>{{ f.sign_ins_change|trend:"ta" }}</div>
+        </div>
+        {% if f.devices %}<h4>Qurilmalar</h4><ul class="nza-fn-list">{% for d in f.devices %}<li><span>{{ d.label }}</span><div class="nza-bar"><span style="width:{{ d.share|default:0 }}%"></span></div><b>{{ d.count }}{% if d.share is not None %} · {{ d.share }}%{% endif %}</b></li>{% endfor %}</ul>{% endif %}
+        {% if f.in_app or f.channels %}<p class="nza-note">{% if f.in_app %}<i class="fas fa-mobile-screen" aria-hidden="true"></i> Ilova ichidan: {% for x in f.in_app %}{{ x.label }} {{ x.count }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}{% if f.in_app and f.channels %} · {% endif %}{% if f.channels %}Buyurtma kanali: {% for x in f.channels %}{{ x.label }} {{ x.count }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</p>{% endif %}
+      </div>
+    </div>
+  </section>
+  {% endwith %}{% endif %}
 
   {# ------------------------------------------------------------ customers + stock #}
   <section class="nza-grid nza-grid-13">

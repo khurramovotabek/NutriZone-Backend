@@ -74,22 +74,26 @@ def variant_image_urls(variants, size: str = "medium") -> dict:
     """{variant id: photo URL}: the variant's own photo (a flavour/size shot) first, else the family's primary photo,
     else any product photo -- never a video, document or nutrition label. "medium" (400 px) keeps cards sharp on
     retina screens; the 150 px "small" thumbnail was upscaled and looked blurry."""
+    from django.db.models.fields.json import KeyTextTransform
+
     from apps.products.infrastructure.models import ProductMedia
 
     variants = list(variants)
     rank = {"primary": 0, "gallery": 1}
     by_product: dict = {}
+    # PostgreSQL hands back just the one thumbnail path asked for, not every photo's whole thumbnail JSON
     rows = (ProductMedia.objects.filter(product_id__in={v.product_id for v in variants}, media_role__in=_PHOTO_ROLES)
-            .values("product_id", "variant_id", "media_role", "sort_order", "storage_path", "thumbnail_paths"))
+            .annotate(thumb=KeyTextTransform(size, "thumbnail_paths"))
+            .values_list("product_id", "variant_id", "media_role", "sort_order", "storage_path", "thumb"))
     for m in rows:
-        by_product.setdefault(m["product_id"], []).append(m)
+        by_product.setdefault(m[0], []).append(m)
     out: dict = {}
     for v in variants:
-        media = by_product.get(v.product_id) or []
+        media = by_product.get(v.product_id)
         if not media:
             continue
-        best = min(media, key=lambda m: (0 if m["variant_id"] == v.id else 1 if m["variant_id"] is None else 2, rank[m["media_role"]], m["sort_order"]))
-        out[v.id] = f"/media/{(best['thumbnail_paths'] or {}).get(size) or best['storage_path']}"
+        best = min(media, key=lambda m: (0 if m[1] == v.id else 1 if m[1] is None else 2, rank[m[2]], m[3]))
+        out[v.id] = f"/media/{best[5] or best[4]}"
     return out
 
 
@@ -99,7 +103,11 @@ def variant_infos(variant_ids, locale: str = "uz") -> dict:
 
     from apps.products.infrastructure.variant_labels import variant_label
 
-    variants = list(ProductVariant.objects.filter(id__in=list(variant_ids)).select_related("package", "flavour").prefetch_related("flavour__translations"))
+    # only the columns read below (full rows parsed ~70k UUIDs/dates on a full catalogue -- a third of Analitika / Ombor
+    # hisobotlari); the package is not joined because the label is built with package=False
+    variants = list(ProductVariant.objects.filter(id__in=list(variant_ids))
+                    .only("id", "product_id", "sku", "barcode", "status", "weight_value", "weight_unit", "flavour_id", "package_id")
+                    .select_related("flavour").prefetch_related("flavour__translations"))
     if not variants:
         return {}
     pids = {v.product_id for v in variants}

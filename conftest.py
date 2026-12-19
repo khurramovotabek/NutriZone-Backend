@@ -13,7 +13,7 @@ import importlib
 
 import pytest
 
-_PATTERNS = ("nutrizone:ratelimit:*", "*throttle_*", "nutrizone:identity:permissions:*", "nutrizone:telegram_bot:*")
+_PATTERNS = ("nutrizone:ratelimit:*", "*throttle_*", "nutrizone:identity:permissions:*", "nutrizone:telegram_bot:*", "*nutrizone:analytics:*")
 
 
 def pytest_configure(config):  # noqa: ARG001 - pytest hook signature

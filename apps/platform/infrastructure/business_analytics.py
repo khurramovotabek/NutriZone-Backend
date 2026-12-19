@@ -525,6 +525,91 @@ def _inventory(today: date, store_ids=None) -> dict:
     }
 
 
+def _funnel_counts(start: datetime, end: datetime) -> dict:
+    from apps.cart.infrastructure.models import CartItemModel
+    from apps.identity.infrastructure.models import UserSession, VisitorDay
+    from apps.ordering.infrastructure.models import OrderModel
+
+    last_day = (end - timedelta(microseconds=1)).astimezone(TZ).date()  # `end` is exclusive
+    days = VisitorDay.objects.filter(day__gte=start.astimezone(TZ).date(), day__lte=last_day, device__is_bot=False)
+    visitors = days.values("device_id").distinct().count()
+    carts = set(CartItemModel.objects.filter(created_at__gte=start, created_at__lt=end).values_list("cart_id", flat=True).distinct())
+    orders = OrderModel.objects.filter(created_at__gte=start, created_at__lt=end).exclude(channel="pos")
+    ordered_carts = set(orders.exclude(cart_id=None).values_list("cart_id", flat=True))
+    return {
+        "visitors": visitors, "carts": len(carts), "orders": orders.count(),
+        "delivered": orders.filter(status__in=EARNED).count(),
+        "abandoned": len(carts - ordered_carts),
+        "sign_ins": UserSession.objects.filter(created_at__gte=start, created_at__lt=end).values("user_id").distinct().count(),
+        "_days": days, "_orders": orders,
+    }
+
+
+def _rate(part, whole):
+    return round(part / whole * 100, 1) if whole else None
+
+
+def _funnel(p: Period, store_ids=None) -> dict | None:
+    """Website / Mini App funnel: unique human visitors (device beacons, bots excluded) -> carts something was added to
+    -> online orders -> delivered. Company view only: visits and carts belong to no branch."""
+    if store_ids is not None:
+        return None
+    from apps.identity.infrastructure.models import VisitorDevice
+
+    cur = _funnel_counts(p.start, p.end)
+    prev = _funnel_counts(p.prev_start, p.prev_end)
+    steps = []
+    labels = (("visitors", "Saytga kirganlar", "fa-eye"), ("carts", "Savatga qo'shganlar", "fa-cart-plus"),
+              ("orders", "Buyurtma berganlar", "fa-bag-shopping"), ("delivered", "Yetkazilgan", "fa-circle-check"))
+    top = max(cur["visitors"], cur["carts"], cur["orders"], 1)
+    for i, (key, label, icon) in enumerate(labels):
+        steps.append({
+            "key": key, "label": label, "icon": icon, "value": cur[key], "change": change(cur[key], prev[key]),
+            "width": max(round(cur[key] / top * 100), 2 if cur[key] else 0),
+            "step_rate": _rate(cur[key], cur[labels[i - 1][0]]) if i else None,
+        })
+    devices = cur["_days"].values("device_id").distinct()
+    split = dict(VisitorDevice.objects.filter(id__in=devices).values_list("device_class").annotate(n=Count("id")))
+    in_app = dict(VisitorDevice.objects.filter(id__in=devices).exclude(in_app="").values_list("in_app").annotate(n=Count("id")))
+    channels = dict(cur["_orders"].values_list("channel").annotate(n=Count("id")))
+    return {
+        "steps": steps,
+        "conversion": _rate(cur["orders"], cur["visitors"]), "prev_conversion": _rate(prev["orders"], prev["visitors"]),
+        "cart_to_order": _rate(cur["orders"], cur["carts"]),
+        "abandoned": cur["abandoned"], "abandon_rate": _rate(cur["abandoned"], cur["carts"]),
+        "sign_ins": cur["sign_ins"], "sign_ins_change": change(cur["sign_ins"], prev["sign_ins"]),
+        "devices": [{"label": {"mobile": "Telefon", "desktop": "Kompyuter", "tablet": "Planshet"}.get(k, k), "count": v, "share": _rate(v, cur["visitors"])}
+                    for k, v in sorted(split.items(), key=lambda kv: -kv[1])],
+        "in_app": [{"label": {"telegram": "Telegram", "instagram": "Instagram", "facebook": "Facebook"}.get(k, k), "count": v} for k, v in sorted(in_app.items(), key=lambda kv: -kv[1])],
+        "channels": [{"label": {"web": "Sayt", "telegram": "Telegram bot", "mobile": "Ilova", "api": "API"}.get(k, k), "count": v} for k, v in sorted(channels.items(), key=lambda kv: -kv[1])],
+    }
+
+
+INVENTORY_CACHE_SECONDS = 300
+
+
+def _inventory_cached(today: date, store_ids=None) -> dict:
+    """_inventory for the analytics page / bot: it doesn't depend on the chosen period, yet it was rebuilt on every
+    load and period switch (slow movers walk the whole stock ledger -- ~2 s of the page). Low stock, expiry and slow
+    movers may lag up to 5 minutes here; the warehouse pages themselves always read live stock."""
+    from django.core.cache import cache
+
+    scope = ",".join(sorted(str(x) for x in store_ids)) if store_ids is not None else "all"
+    key = f"nutrizone:analytics:inventory:{today.isoformat()}:{scope}"
+    try:
+        hit = cache.get(key)
+    except Exception:  # noqa: BLE001 - cache down: just compute
+        hit = None
+    if hit is not None:
+        return hit
+    value = _inventory(today, store_ids)
+    try:
+        cache.set(key, value, INVENTORY_CACHE_SECONDS)
+    except Exception:  # noqa: BLE001
+        pass
+    return value
+
+
 def _chats(store_ids=None) -> dict:
     """Support chats waiting for the staff -- or, for a branch view, the branch's own customer chats waiting for the owner."""
     from apps.chat.infrastructure.automation import waiting_conversations
@@ -761,7 +846,7 @@ def _safe(name: str, ok: dict, fn, default=None):
         return default
 
 
-ALL_SECTIONS = ("overview", "finance", "stores", "products", "orders", "customers", "inventory", "chats", "series", "heatmap", "sellers", "mix")
+ALL_SECTIONS = ("overview", "finance", "stores", "products", "orders", "customers", "funnel", "inventory", "chats", "series", "heatmap", "sellers", "mix")
 
 
 def build(p: Period, sections=ALL_SECTIONS, store_ids=None) -> dict:
@@ -815,6 +900,8 @@ def build(p: Period, sections=ALL_SECTIONS, store_ids=None) -> dict:
             r["orders"] = _safe("Buyurtmalar", ok, lambda: _orders(cur, prev))
         if "customers" in sections:
             r["customers"] = _safe("Mijozlar", ok, lambda: _customers(p, cur, store_ids))
+        if "funnel" in sections:
+            r["funnel"] = _safe("Sayt voronkasi", ok, lambda: _funnel(p, store_ids))
         if "series" in sections:
             r["series"] = _safe("Grafik", ok, lambda: _series(p, cur, prev))
         if "heatmap" in sections:
@@ -826,7 +913,7 @@ def build(p: Period, sections=ALL_SECTIONS, store_ids=None) -> dict:
         if "products" in sections and lines is not None:
             r["products"] = _safe("Top mahsulotlar", ok, lambda: {"top": top_products(lines), "sku_sold": len(lines)})
     if "inventory" in sections:
-        r["inventory"] = _safe("Ombor", ok, lambda: _inventory(timezone.now().astimezone(TZ).date(), store_ids))
+        r["inventory"] = _safe("Ombor", ok, lambda: _inventory_cached(timezone.now().astimezone(TZ).date(), store_ids))
     if "chats" in sections:
         r["chats"] = _safe("Chatlar", ok, lambda: _chats(store_ids))
     r["alerts"] = _alerts(r)

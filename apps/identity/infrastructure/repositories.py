@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.db import IntegrityError
 from django.db.models import F, Q
@@ -238,7 +238,23 @@ class DjangoUserSessionRepository:
             user_agent=session.user_agent, last_activity=session.last_activity,
             expires_at=session.expires_at, revoked_at=session.revoked_at,
         )
+        self._close_idle_on_device(row)
         return _session_to_domain(row)
+
+    IDLE_ON_SAME_DEVICE = timedelta(days=7)
+
+    @classmethod
+    def _close_idle_on_device(cls, row) -> None:
+        """A new sign-in on a browser replaces its cookie, so that browser's earlier sessions can never be used again
+        but stayed "active" for their 30 days (172 of 222 active sessions were idle for a week). Close the ones on the
+        same device idle for over a week. Only `revoked_at` is set -- no reuse record -- so an old token that does turn
+        up (a second identical phone) just asks for a new sign-in instead of logging the account out everywhere."""
+        if row.device_id is None:
+            return
+        orm.UserSession.objects.filter(
+            user_id=row.user_id, device_id=row.device_id, revoked_at__isnull=True,
+            last_activity__lt=timezone.now() - cls.IDLE_ON_SAME_DEVICE,
+        ).exclude(id=row.id).update(revoked_at=timezone.now())
 
     def get_by_id(self, session_id: uuid.UUID) -> UserSessionEntity | None:
         row = orm.UserSession.objects.filter(id=session_id).first()

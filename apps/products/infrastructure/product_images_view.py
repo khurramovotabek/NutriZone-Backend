@@ -111,6 +111,23 @@ def _photo_index(product_ids) -> tuple[dict, dict]:
     return own, family
 
 
+def _photo_counts(product_ids) -> tuple[dict, dict]:
+    """(own photo count per variant, shared photo count per product) for the whole filtered set -- one grouped COUNT,
+    no photo rows (the list only needs the photo rows of the page on screen, see _photo_index)."""
+    from django.db.models import Count
+
+    own: dict = {}
+    family: dict = {}
+    rows = (orm.ProductMedia.objects.filter(product_id__in=list(product_ids), media_role__in=PHOTO_ROLES)
+            .values("product_id", "variant_id").annotate(n=Count("id")).order_by())
+    for r in rows:
+        if r["variant_id"] is None:
+            family[r["product_id"]] = r["n"]
+        else:
+            own[r["variant_id"]] = r["n"]
+    return own, family
+
+
 def _effective_prices(variant_ids) -> dict:
     """{variant id: (price the shopper pays, crossed-out old price or None)} -- checkout's rule (sale price when set, else base)."""
     from apps.pricing.infrastructure.models import PriceListEntryModel
@@ -208,14 +225,14 @@ def product_images_view(request):
     base = list(qs.values_list("id", "product_id", "created_at"))
     all_vids = [v for v, _, _ in base]
     all_pids = {p for _, p, _ in base}
-    own, family = _photo_index(all_pids)
+    own_n, family_n = _photo_counts(all_pids)
     from apps.stores.infrastructure.availability import sellable
 
     stock_by = sellable(all_vids)
     prices = _effective_prices(all_vids)
 
     def photo_state(vid, pid) -> str:
-        return "own" if own.get(vid) else "family" if family.get(pid) else "none"
+        return "own" if own_n.get(vid) else "family" if family_n.get(pid) else "none"
 
     counts = {"all": len(base), "own": 0, "family": 0, "none": 0}
     for vid, pid, _ in base:
@@ -233,7 +250,7 @@ def product_images_view(request):
         "name": lambda r: (names.get(r[1]) or "").lower(),
         "price": lambda r: (prices.get(r[0], (None, None))[0] is None, prices.get(r[0], (None, None))[0] or Decimal(0)),
         "stock": lambda r: (r[0] not in stock_by, stock_by.get(r[0], 0)),
-        "photos": lambda r: (len(own.get(r[0], [])), len(family.get(r[1], []))),
+        "photos": lambda r: (own_n.get(r[0], 0), family_n.get(r[1], 0)),
     }
     key = keyers[sort.lstrip("-")]
     if sort in ("price", "-price", "stock", "-stock"):
@@ -255,6 +272,7 @@ def product_images_view(request):
                 .select_related("product", "product__brand", "flavour", "package")
                 .prefetch_related("flavour__translations", "package__translations", "product__brand__translations")}
     page_names = _product_names({r[1] for r in page_rows})
+    own, family = _photo_index({r[1] for r in page_rows})
     from apps.products.infrastructure.admin import _display_name
     from apps.products.infrastructure.variant_labels import variant_label
 

@@ -135,38 +135,49 @@ def detect_flavour(product, index=None) -> uuid.UUID | None:
 # ------------------------------------------------------------------------------------------------ suggestions
 
 
-def _candidates():
-    return (
-        orm.Product.objects.filter(merged_into__isnull=True)
-        .exclude(status="archived")
-        .select_related("brand")
-        .prefetch_related("translations", "brand__translations", "flavour_links", "variants__flavour__translations")
-    )
-
-
 def group_suggestions(limit: int = 200) -> list[dict]:
-    """[{brand, name, products: [...]}] -- 2+ products of one brand sharing a family name."""
+    """[{brand, name, products: [...]}] -- 2+ products of one brand sharing a family name.
+
+    Reads only what it shows -- product names, brand names and a variant COUNT -- not full products with their variants,
+    flavours and translations (that took ~4 s on the full catalogue)."""
+    from django.db.models import Count, Q
+
     index = _flavour_index()
+    products = list(
+        orm.Product.objects.filter(merged_into__isnull=True, brand_id__isnull=False).exclude(status="archived")
+        .annotate(n_variants=Count("variants", filter=Q(variants__is_deleted=False)))
+        .values("id", "brand_id", "created_at", "n_variants")
+    )
+    names: dict = {}
+    for t in orm.ProductTranslation.objects.filter(product_id__in=[p["id"] for p in products]).values("product_id", "locale_code", "name"):
+        names.setdefault(t["product_id"], {})[t["locale_code"]] = t["name"]
+
+    def main_name(p) -> str:
+        n = names.get(p["id"], {})
+        return n.get("uz") or n.get("en") or n.get("ru") or next(iter(n.values()), str(p["id"]))
+
     buckets: dict[tuple, list] = defaultdict(list)
-    for p in _candidates():
-        if p.brand_id is None:
-            continue
-        key = (p.brand_id, re.sub(r"[^\w]+", " ", base_name(_main_name(p), index).lower()).strip())
+    for p in products:
+        p["name"] = main_name(p)
+        p["base"] = base_name(p["name"], index)
+        key = (p["brand_id"], re.sub(r"[^\w]+", " ", p["base"].lower()).strip())
         if key[1]:
             buckets[key].append(p)
+    brand_names: dict = {}
+    for t in orm.BrandTranslation.objects.filter(brand_id__in={k[0] for k, v in buckets.items() if len(v) > 1}).values("brand_id", "locale_code", "name"):
+        brand_names.setdefault(t["brand_id"], {})[t["locale_code"]] = t["name"]
     groups = []
-    for (brand_id, _key), products in buckets.items():
-        if len(products) < 2:
+    for (brand_id, _key), members in buckets.items():
+        if len(members) < 2:
             continue
-        products.sort(key=lambda p: (-(p.variants.count()), p.created_at))
-        brand = products[0].brand
-        brand_names = {t.locale_code: t.name for t in brand.translations.all()} if brand else {}
+        members.sort(key=lambda p: (-p["n_variants"], p["created_at"]))
+        bn = brand_names.get(brand_id, {})
         groups.append({
-            "brand": brand_names.get("uz") or brand_names.get("en") or next(iter(brand_names.values()), ""),
-            "name": base_name(_main_name(products[0]), index),
-            "product_ids": [str(p.id) for p in products],
-            "products": [_main_name(p) for p in products],
-            "variant_count": sum(p.variants.count() for p in products),
+            "brand": bn.get("uz") or bn.get("en") or next(iter(bn.values()), ""),
+            "name": members[0]["base"],
+            "product_ids": [str(p["id"]) for p in members],
+            "products": [p["name"] for p in members],
+            "variant_count": sum(p["n_variants"] for p in members),
         })
     groups.sort(key=lambda g: (-len(g["product_ids"]), g["brand"], g["name"]))
     return groups[:limit]
