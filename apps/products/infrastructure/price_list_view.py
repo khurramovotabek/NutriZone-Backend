@@ -45,7 +45,9 @@ from django.views.decorators.http import require_POST
 
 from apps.products.infrastructure import models as orm
 
-_PAGE_SIZE = 20
+_PAGE_SIZE = 25
+# "Sahifada: 25 · 50 · 100 · 200" -- the same choices as every Dashboard list (admin_page_size.py), remembered per staff session
+_PAGE_SIZES = (25, 50, 100, 200)
 _SORTABLE = {
     "name",
     "-name",
@@ -232,7 +234,7 @@ def _bulk_variant_counts(product_ids: list) -> dict:
     return {row["id"]: row["_vc"] for row in rows}
 
 
-def _rows_sorted_by_name(qs, sort: str, page: int):
+def _rows_sorted_by_name(qs, sort: str, page: int, size: int = _PAGE_SIZE):
     """
     Real, closed gap (found live, verified by hand): the previous
     `order_by("translations__name")` was a plain SQL JOIN against
@@ -257,8 +259,8 @@ def _rows_sorted_by_name(qs, sort: str, page: int):
     )
     qs = qs.order_by("-_sort_name" if sort.startswith("-") else "_sort_name")
     total = qs.count()
-    start = (page - 1) * _PAGE_SIZE
-    page_products = list(qs[start : start + _PAGE_SIZE].prefetch_related("translations"))
+    start = (page - 1) * size
+    page_products = list(qs[start : start + size].prefetch_related("translations"))
     default_variant_by_product = _bulk_default_variants([p.id for p in page_products])
     variant_ids = [v.id for v in default_variant_by_product.values()]
     prices_by_variant = {
@@ -268,7 +270,7 @@ def _rows_sorted_by_name(qs, sort: str, page: int):
     return page_products, default_variant_by_product, prices_by_variant, total
 
 
-def _rows_sorted_by_recent(qs, sort: str, page: int):
+def _rows_sorted_by_recent(qs, sort: str, page: int, size: int = _PAGE_SIZE):
     """
     Default view order: newest-added product first. `created_at` lives
     directly on `Product`, so this is a plain, real field order --
@@ -278,8 +280,8 @@ def _rows_sorted_by_recent(qs, sort: str, page: int):
 
     qs = qs.order_by("created_at" if sort == "recent" else "-created_at")
     total = qs.count()
-    start = (page - 1) * _PAGE_SIZE
-    page_products = list(qs[start : start + _PAGE_SIZE].prefetch_related("translations"))
+    start = (page - 1) * size
+    page_products = list(qs[start : start + size].prefetch_related("translations"))
     default_variant_by_product = _bulk_default_variants([p.id for p in page_products])
     variant_ids = [v.id for v in default_variant_by_product.values()]
     prices_by_variant = {
@@ -289,7 +291,7 @@ def _rows_sorted_by_recent(qs, sort: str, page: int):
     return page_products, default_variant_by_product, prices_by_variant, total
 
 
-def _rows_sorted_by_price(qs, sort: str, page: int):
+def _rows_sorted_by_price(qs, sort: str, page: int, size: int = _PAGE_SIZE):
     """
     No cross-schema ORDER BY is possible, so this resolves every
     matching Product's own default variant + that variant's real price
@@ -324,8 +326,8 @@ def _rows_sorted_by_price(qs, sort: str, page: int):
 
     all_product_ids.sort(key=_sort_key, reverse=reverse)
     total = len(all_product_ids)
-    start = (page - 1) * _PAGE_SIZE
-    page_ids = all_product_ids[start : start + _PAGE_SIZE]
+    start = (page - 1) * size
+    page_ids = all_product_ids[start : start + size]
     rows_by_id = {p.id: p for p in qs.filter(id__in=page_ids).prefetch_related("translations")}
     page_products = [rows_by_id[pid] for pid in page_ids if pid in rows_by_id]
     return page_products, default_variant_by_product, entries, total
@@ -637,6 +639,70 @@ def _filter_querystring(params) -> str:
     return urlencode({k: params.get(k) for k in keys if params.get(k)})
 
 
+def _page_size(request) -> int:
+    """`?nz_per=<n>` picks the page size; the choice is kept in the staff member's session (same key and per-path
+    store as every Dashboard list -- admin_page_size.py), so paging, sorting and filtering keep it."""
+    from apps.platform.infrastructure.admin_page_size import SESSION_KEY
+
+    store = dict(request.session.get(SESSION_KEY) or {}) if hasattr(request, "session") else {}
+    raw = request.GET.get("nz_per")
+    if raw is not None and hasattr(request, "session"):
+        try:
+            n = int(raw)
+        except ValueError:
+            n = 0
+        if n in _PAGE_SIZES:
+            store[request.path] = n
+        else:
+            store.pop(request.path, None)
+        request.session[SESSION_KEY] = store
+    try:
+        n = int(store.get(request.path) or 0)
+    except (TypeError, ValueError):
+        n = 0
+    return n if n in _PAGE_SIZES else _PAGE_SIZE
+
+
+def list_pager(page: int, total_pages: int, total: int, size: int, base: str) -> dict:
+    """Everything templates/admin/_list_pager.html draws -- the same shape as the changelist pager (nzi.nz_pager):
+    page numbers with gaps on wide screens, first / current ±1 / last on phones, previous / next, jump-to-page,
+    page size links and the "shown so far" bar. `base` is the querystring that keeps filters and sort."""
+    from django.core.paginator import Paginator
+
+    link = lambda n: f"{base}&page={n}"  # noqa: E731
+
+    def entry(i):
+        return {"n": i, "url": link(i), "current": i == page}
+
+    paginator = Paginator(range(max(total, 1)), size)
+    items = [{"gap": True} if i == paginator.ELLIPSIS else entry(i)
+             for i in paginator.get_elided_page_range(page, on_each_side=2, on_ends=1)]
+    near = sorted({n for n in (1, page - 1, page, page + 1, total_pages) if 1 <= n <= total_pages})
+    compact = []
+    for idx, n in enumerate(near):
+        if idx and n - near[idx - 1] > 1:
+            compact.append(entry(n - 1) if n - near[idx - 1] == 2 else {"gap": True})
+        compact.append(entry(n))
+    end = min(page * size, total)
+    return {
+        "items": items,
+        "compact": compact,
+        "prev": link(page - 1) if page > 1 else None,
+        "next": link(page + 1) if page < total_pages else None,
+        "start": (page - 1) * size + 1 if total else 0,
+        "end": end,
+        "count": total,
+        "more": min(size, max(total - page * size, 0)),
+        "current": page,
+        "total": total_pages,
+        "required": total_pages > 1,
+        "last": page >= total_pages,
+        "pct": round(end * 100 / total) if total else 100,
+        "sizes": [{"n": n, "url": f"{base}&nz_per={n}", "current": n == size} for n in _PAGE_SIZES] if total > _PAGE_SIZES[0] else [],
+        "jump": link("__P__") if total_pages > 5 else "",
+    }
+
+
 @staff_member_required
 def price_list_view(request):
     query = (request.GET.get("q") or "").strip()
@@ -683,14 +749,16 @@ def price_list_view(request):
         price_max=price_max,
     )
 
+    size = _page_size(request)
     sort_fn = _SORT_HANDLERS.get(sort.lstrip("-"), _rows_sorted_by_price)
-    page_products, default_variant_by_product, prices_by_variant, total = sort_fn(qs, sort, page)
+    page_products, default_variant_by_product, prices_by_variant, total = sort_fn(qs, sort, page, size)
+    total_pages = max(math.ceil(total / size), 1)
+    if page > total_pages:  # an old link past the end (a filter shrank the list): show the last page, never an empty table
+        page = total_pages
+        page_products, default_variant_by_product, prices_by_variant, total = sort_fn(qs, sort, page, size)
 
     variant_count_by_product = _bulk_variant_counts([p.id for p in page_products])
     rows = _build_rows(page_products, default_variant_by_product, prices_by_variant, variant_count_by_product, query)
-
-    total_pages = max(math.ceil(total / _PAGE_SIZE), 1)
-    page = min(page, total_pages)
 
     from apps.products.infrastructure import models as products_orm
     from apps.products.infrastructure.admin import _display_name
@@ -747,8 +815,9 @@ def price_list_view(request):
         "page": page,
         "total_pages": total_pages,
         "total_count": total,
-        "page_start": 0 if total == 0 else (page - 1) * _PAGE_SIZE + 1,
-        "page_end": min(page * _PAGE_SIZE, total),
+        "page_start": 0 if total == 0 else (page - 1) * size + 1,
+        "page_end": min(page * size, total),
+        "pg": list_pager(page, total_pages, total, size, f"?{_filter_querystring(request.GET)}&sort={sort}"),
         "brands": brands,
         "categories": categories,
         "selected_brand": brand_id or "",

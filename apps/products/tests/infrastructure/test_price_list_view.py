@@ -346,3 +346,44 @@ class TestPriceListVariantEditorStock:
         assert StoreProductStock.objects.get(store=store, product_variant_id=variant.id).quantity == 5
         assert self._post(client, uuid.uuid4(), 1).status_code == 404
         assert self._post(Client(), variant.id, 1).status_code == 302
+
+
+class TestPriceListPager:
+    """Narxlar ro'yxati paging: numbered pages, page size kept in the session, and no empty table past the end."""
+
+    def test_pager_builder_numbers_gaps_jump_and_sizes(self):
+        from apps.products.infrastructure.price_list_view import list_pager
+
+        pg = list_pager(page=6, total_pages=12, total=290, size=25, base="?q=x&sort=-recent")
+        numbers = [it.get("n") for it in pg["items"]]
+        assert numbers[0] == 1 and numbers[-1] == 12 and None in numbers  # first, last, and a "…" gap between
+        assert [it["n"] for it in pg["items"] if it.get("current")] == [6]
+        assert pg["prev"] == "?q=x&sort=-recent&page=5" and pg["next"] == "?q=x&sort=-recent&page=7"
+        assert (pg["start"], pg["end"], pg["more"]) == (126, 150, 25)
+        assert pg["jump"] == "?q=x&sort=-recent&page=__P__"
+        assert [s["n"] for s in pg["sizes"]] == [25, 50, 100, 200] and pg["sizes"][0]["current"]
+        assert [it.get("n") for it in pg["compact"]] == [1, None, 5, 6, 7, None, 12]
+
+    def test_last_page_and_single_page(self):
+        from apps.products.infrastructure.price_list_view import list_pager
+
+        last = list_pager(page=3, total_pages=3, total=60, size=25, base="?sort=name")
+        assert last["next"] is None and last["last"] and last["end"] == 60 and last["more"] == 0
+        assert last["jump"] == ""  # only 3 pages: no jump box
+        one = list_pager(page=1, total_pages=1, total=4, size=25, base="?sort=name")
+        assert not one["required"] and one["sizes"] == []
+
+    def test_page_size_is_remembered_and_a_page_past_the_end_shows_the_last_page(self):
+        for i in range(3):
+            _make_variant(f"Pager Product {i}")
+        client = _staff_client()
+
+        first = client.get("/django-admin/products/price-list/", {"nz_per": "50"})
+        assert first.status_code == 200 and first.context["page_end"] <= 50
+
+        again = client.get("/django-admin/products/price-list/", {"page": "999"})
+        assert again.status_code == 200
+        assert again.context["page"] == again.context["total_pages"]
+        assert again.context["rows"]  # never an empty table for an old link past the end
+        assert 'class="nz-pager"' in again.content.decode()
+        assert client.session["nz_per_page"]["/django-admin/products/price-list/"] == 50
