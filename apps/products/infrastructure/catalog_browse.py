@@ -612,6 +612,9 @@ def browse(query: str | None, filters: dict, sort: str, page: int, page_size: in
             understood = [*understood, f"category:{kind_name}"]
     else:
         ordered = _sort(matching, effective_sort)
+    # what can be bought comes first, whatever the sort: sold-out products keep their order but go to the end of the
+    # list (a search still finds them -- just after everything in stock)
+    ordered = [c for c in ordered if c.stock > 0] + [c for c in ordered if c.stock <= 0]
     start = (page - 1) * page_size
     return {
         "ordered_ids": [c.id for c in ordered[start : start + page_size]],

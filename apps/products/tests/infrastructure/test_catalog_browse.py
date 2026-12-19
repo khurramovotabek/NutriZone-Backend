@@ -168,9 +168,13 @@ class TestFacets:
 
 
 class TestSorting:
-    @pytest.mark.parametrize("sort, first", [("price", "a_crea"), ("-price", "b_whey"), ("-rating", "a_whey"), ("name", "a_crea")])
-    def test_sort_orders(self, client, catalog, sort, first):
-        assert _ids(_get(client, catalog, sort=sort))[0] == _id(catalog[first])
+    # a_crea (the cheapest, first by name) is sold out: whatever the sort, in-stock products come first
+    @pytest.mark.parametrize("sort, order", [
+        ("price", ["b_bcaa", "a_whey", "b_whey", "a_crea"]), ("-price", ["b_whey", "a_whey", "b_bcaa", "a_crea"]),
+        ("-rating", ["a_whey", "b_bcaa", "b_whey", "a_crea"]), ("name", ["a_whey", "b_bcaa", "b_whey", "a_crea"]),
+    ])
+    def test_sort_orders(self, client, catalog, sort, order):
+        assert _ids(_get(client, catalog, sort=sort)) == [_id(catalog[k]) for k in order]
 
 
 @pytest.mark.parametrize("value, unit, expected", [(250, "g", "250g"), (Decimal("2.270"), "kg", "2.27kg"), (Decimal("1.0"), "kg", "1kg"), (None, "g", None)])

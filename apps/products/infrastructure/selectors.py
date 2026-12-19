@@ -151,11 +151,13 @@ class CatalogSelector:
             qs = qs.filter(category_id__in=category_scope(category_id))  # a section lists its product types' products too
         if brand_id:
             qs = qs.filter(brand_id=brand_id)
-        if order_by_newest:
-            qs = qs.order_by("-created_at")
-        total = qs.count()
+        # in-stock products first, newest first within each group (the home "new" tab, a brand's rail on the product page)
+        ids = [pid for pid, _at in sorted(qs.values_list("id", "created_at"), key=lambda r: r[1], reverse=True)]
+        total = len(ids)
         start = (page - 1) * page_size
-        rows = list(qs.prefetch_related("translations", "media", "variants")[start : start + page_size])
+        page_ids = _in_stock_first(ids)[start : start + page_size]
+        by_id = {r.id: r for r in orm.Product.objects.filter(id__in=page_ids).prefetch_related("translations", "media", "variants")}
+        rows = [by_id[pid] for pid in page_ids if pid in by_id]
         price_by_product_id = _bulk_default_variant_prices(rows)
         rating_by_product_id = _bulk_rating_summary([r.id for r in rows])
         variant_by_product_id = _bulk_default_variant_ids(rows)
@@ -198,11 +200,10 @@ class CatalogSelector:
             sold = variant_id_to_sold[variant["id"]]
             product_id_to_sold[variant["product_id"]] = product_id_to_sold.get(variant["product_id"], 0) + sold
 
-        top_product_ids = sorted(product_id_to_sold, key=lambda pid: product_id_to_sold[pid], reverse=True)[:limit]
-        rows = list(
-            orm.Product.objects.filter(id__in=top_product_ids, status=ProductStatus.PUBLISHED.value)
-            .prefetch_related("translations", "media", "variants")
-        )
+        ranked = sorted(product_id_to_sold, key=lambda pid: product_id_to_sold[pid], reverse=True)
+        published = set(orm.Product.objects.filter(id__in=ranked, status=ProductStatus.PUBLISHED.value).values_list("id", flat=True))
+        top_product_ids = _in_stock_first([pid for pid in ranked if pid in published], limit)  # sold-out best sellers only fill gaps
+        rows = list(orm.Product.objects.filter(id__in=top_product_ids).prefetch_related("translations", "media", "variants"))
         rows_by_id = {r.id: r for r in rows}
         ordered_rows = [rows_by_id[pid] for pid in top_product_ids if pid in rows_by_id]
 
@@ -818,6 +819,16 @@ def _with_family(cards: list[dict], rows: list) -> None:
         card["max_discount_percent"] = best or None
 
 
+def _in_stock_first(product_ids: list, limit: int | None = None) -> list:
+    """`product_ids` with the ones that can be bought right now first (each group keeps its given order), cut to
+    `limit` -- home rails and lists never lead with sold-out products; they fill the end only when stock runs short."""
+    from apps.products.infrastructure.smart_search import _in_stock_products
+
+    stocked = _in_stock_products(list(product_ids)) if product_ids else set()
+    ordered = [p for p in product_ids if str(p) in stocked] + [p for p in product_ids if str(p) not in stocked]
+    return ordered[:limit] if limit is not None else ordered
+
+
 def _with_stock(cards: list[dict]) -> list[dict]:
     """
     Adds the product's total available stock to list-level cards --
@@ -1287,11 +1298,8 @@ class RecommendationSelector:
                 .values("product__category_id").annotate(purchase_count=Count("id")).order_by("-purchase_count").first()
             )
             if affinity_category and affinity_category["product__category_id"] is not None:
-                candidates = list(
-                    orm.Product.objects.filter(status=ProductStatus.PUBLISHED.value, category_id=affinity_category["product__category_id"])
-                    .prefetch_related("translations", "media", "variants")
-                    .order_by("id")[:limit]
-                )
+                candidates = _stock_first_rows(
+                    orm.Product.objects.filter(status=ProductStatus.PUBLISHED.value, category_id=affinity_category["product__category_id"]).order_by("id"), limit)
                 if candidates:
                     return _cards_with_price_and_rating(candidates)
 
@@ -1301,15 +1309,22 @@ class RecommendationSelector:
             .values_list("product_variant_id", flat=True)[: limit * 3]  # over-fetch variants since several may share one product, or be unpublished
         )
         if popular_product_ids:
-            popular = list(
-                orm.Product.objects.filter(variants__id__in=list(popular_product_ids), status=ProductStatus.PUBLISHED.value)
-                .distinct().prefetch_related("translations", "media", "variants").order_by("id")[:limit]
-            )
+            popular = _stock_first_rows(
+                orm.Product.objects.filter(variants__id__in=list(popular_product_ids), status=ProductStatus.PUBLISHED.value).distinct().order_by("id"), limit)
             if popular:
                 return _cards_with_price_and_rating(popular)
 
-        fallback = list(orm.Product.objects.filter(status=ProductStatus.PUBLISHED.value).prefetch_related("translations", "media", "variants").order_by("id")[:limit])
+        fallback = _stock_first_rows(orm.Product.objects.filter(status=ProductStatus.PUBLISHED.value).order_by("id"), limit)
         return _cards_with_price_and_rating(fallback)
+
+
+def _stock_first_rows(qs, limit: int) -> list:
+    """Up to `limit` products of `qs` (its order kept), the ones in stock first -- looks a few times further than
+    `limit` so sold-out products don't take the places of buyable ones."""
+    ids = list(qs.values_list("id", flat=True)[: limit * 5])
+    chosen = _in_stock_first(ids, limit)
+    by_id = {r.id: r for r in orm.Product.objects.filter(id__in=chosen).prefetch_related("translations", "media", "variants")}
+    return [by_id[pid] for pid in chosen if pid in by_id]
 
 
 _VARIANT_DISPLAY_LIMIT = 100
