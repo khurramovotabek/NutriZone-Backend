@@ -192,3 +192,26 @@ def test_allowed_age_question_shows_that_kind_not_kids_vitamins(shop):
     reply, ids, _c, _m = answer({}, "16 yoshdaman kreatin ichsam bo'ladimi", "uz")
     creatines = {str(shop[k].id) for k in ("ostro_creatine", "cheap_creatine", "on_creatine")}
     assert ids and set(map(str, ids)) <= creatines
+
+
+# -- 2026-12-19 replay: the asker's own place first, and a plain yes to cash ---------------------------------------------
+
+@pytest.mark.django_db
+def test_delivery_to_a_region_leads_with_that_regions_carrier_time_and_price():
+    text = context.delivery_reply("Andijonga yetkazib berasizlarmi? Necha kunda keladi", "uz", "Andijon")
+    first = text.split("\n")[0]
+    assert first.startswith("✅ **Andijonga**") and "BTS" in first and "so'mdan" in first
+    tashkent = context.delivery_reply("Toshkentda yetkazish qancha", "uz", "Toshkent").split("\n")[0]
+    assert "Toshkent shahri bo'ylab" in tashkent and "Yandex" in tashkent
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("q", "loc"), [("naqd pul bilan to'lasa bo'ladimi", "uz"), ("можно оплатить наличными?", "ru"), ("can I pay cash", "en")])
+def test_cash_question_gets_the_payment_methods_not_the_failed_payment_guide(q, loc):
+    reply = context.payment_reply(q, loc)
+    assert reply.startswith("💳 **") and "o'tmasa" not in reply and "naqd" not in reply.lower() and "наличн" not in reply.lower()
+
+
+@pytest.mark.django_db
+def test_failed_payment_still_gets_the_troubleshooting_path():
+    assert not context.payment_reply("naqd emas karta bilan to'lov o'tmadi", "uz").startswith("💳 **To'lov usullari**")

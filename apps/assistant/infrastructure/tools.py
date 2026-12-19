@@ -281,6 +281,7 @@ def _goal_map(product_ids) -> dict:
 
 
 _DETAILS: dict = {}  # (product_id, locale) -> (expires, product page data) -- this process's short memo
+SHARED_DETAIL_TTL = 300
 
 
 def _product_detail(pid, locale: str):
@@ -298,9 +299,23 @@ def _product_detail(pid, locale: str):
     key, now = (pid, locale), time.monotonic()
     hit = _DETAILS.get(key) if ttl else None
     if hit is None or hit[0] < now:
-        detail = ProductDetailSelector().get_by_id(pid, locale)
         if not ttl:
-            return detail
+            return ProductDetailSelector().get_by_id(pid, locale)
+        # shared across the 6 web processes (the per-process memo alone rarely hit): 5 min in Redis, price/text only
+        from django.core.cache import cache
+
+        shared = f"nutrizone:assistant:detail:{pid}:{locale}"
+        try:
+            detail = cache.get(shared)
+        except Exception:  # noqa: BLE001 - Redis down: read the database
+            detail = None
+        if detail is None:
+            detail = ProductDetailSelector().get_by_id(pid, locale)
+            if detail is not None:
+                try:
+                    cache.set(shared, detail, max(ttl, SHARED_DETAIL_TTL))
+                except Exception:  # noqa: BLE001
+                    pass
         if len(_DETAILS) > 2000:
             _DETAILS.clear()
         hit = _DETAILS[key] = (now + ttl, detail)

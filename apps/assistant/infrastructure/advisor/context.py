@@ -124,10 +124,42 @@ def city_page_line(loc: str, place: str) -> str:
               f"🔗 Everything for {place} on one page (stores, delivery price and time): {url}")
 
 
+def _zone_line(loc: str, place: str) -> str:
+    """The one answer the asker wants first -- how and how fast THEIR place gets it, at what price: "Andijonga BTS orqali,
+    2 ish kuni ichida, 29 000 so'mdan" (Tashkent city: the courier zone). "" when the tariffs can't be read."""
+    from decimal import Decimal
+
+    from apps.ordering.infrastructure import delivery_pricing
+
+    try:
+        o = delivery_pricing.public_options(loc)
+    except Exception:  # noqa: BLE001 - never let pricing break the chat
+        return ""
+    tashkent = place == "Toshkent"
+    z = o["zones"].get(delivery_pricing.TASHKENT if tashkent else delivery_pricing.REGIONS) or {}
+    if not z:
+        return ""
+
+    def money(v) -> str:
+        return f"{int(Decimal(v or 0)):,}".replace(",", " ")
+
+    eta = (z.get("eta") or "").rstrip(".")
+    carrier = z.get("carrier") or ""
+    if tashkent:
+        price = f"{money(z.get('min_fee'))} – {money(z.get('fee'))}"
+        return _l(loc, f"✅ **Toshkent shahri bo'ylab** kuryer ({carrier}) — {price} so'm, masofaga qarab. {eta}.",
+                  f"✅ **По Ташкенту** курьером ({carrier}) — {price} сум, по расстоянию. {eta}.",
+                  f"✅ **Across Tashkent** by courier ({carrier}) — {price} UZS by distance. {eta}.")
+    return _l(loc, f"✅ **{place}ga** {carrier} orqali — {money(z.get('fee'))} so'mdan ({z.get('base_kg')} kg gacha). {eta}.",
+              f"✅ **В {place}** через {carrier} — от {money(z.get('fee'))} сум (до {z.get('base_kg')} кг). {eta}.",
+              f"✅ **To {place}** via {carrier} — from {money(z.get('fee'))} UZS (up to {z.get('base_kg')} kg). {eta}.")
+
+
 def delivery_reply(text: str, loc: str, place: str) -> str:
     head = ""
     if place:
-        head = _l(loc, f"📍 **{place}** — yetkazib beramiz.", f"📍 **{place}** — доставляем.", f"📍 **{place}** — yes, we deliver there.") + "\n\n"
+        zone = _zone_line(loc, place)
+        head = (zone or _l(loc, f"📍 **{place}** — yetkazib beramiz.", f"📍 **{place}** — доставляем.", f"📍 **{place}** — yes, we deliver there.")) + "\n\n"
     body = kb.delivery_text(loc)
     branch = _branch_place(text) if place else ""
     if branch:
@@ -164,10 +196,19 @@ def stores_reply(text: str, loc: str) -> str:
 INSTALLMENT = ("nasiya", "bo'lib to'la", "bolib tola", "bo'lib-bo'lib", "muddatli", "kredit", "рассрочк", "в кредит", "кредит", "installment", "instalment", "pay later")
 
 
+CASH = ("naqd", "naxt", "nalichka", "nalich", "наличн", "налич", "нақд", "cash")
+PAY_TROUBLE = ("o'tmadi", "o'tmayapti", "otmadi", "otmayapti", "o'tmasa", "yechildi", "yechib", "xato", "ошибк", "не прошл", "списал", "failed", "declined", "error")
+
+
 def payment_reply(text: str, loc: str) -> str:
     from apps.assistant.infrastructure import knowledge
 
-    if nlu._has(_both(text), INSTALLMENT):
+    both = _both(text)
+    if nlu._has(both, CASH) and not nlu._has(both, PAY_TROUBLE):
+        # "naqd to'lasa bo'ladimi" was answered with the failed-card-payment guide; the plain list of methods answers it
+        # (owner's rule: never promise cash -- the operator agrees the way to pay on the confirmation call)
+        return kb.payment_text(loc)
+    if nlu._has(both, INSTALLMENT):
         hits = knowledge.search("nasiya bo'lib to'lash muddatli to'lov", limit=1)
         if hits:
             knowledge.mark_used([hits[0].entry])
