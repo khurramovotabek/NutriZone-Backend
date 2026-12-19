@@ -1,0 +1,72 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+{# One variant's photo page (product_images_view.product_image_detail_view): the photo the storefront shows, price/stock, sibling variants, the variant's own photos and the product's shared photos -- upload (drag & drop, several at once), replace, reorder, make main, delete. Every action posts to the JSON API and swaps #nzpi-body with the re-rendered _product_image_body.html. #}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/css/nutrizone-platform.css' %}?v=6"><link rel="stylesheet" href="{% static 'admin/css/nutrizone-orderdesk.css' %}?v=5"><link rel="stylesheet" href="{% static 'admin/css/nutrizone-wmsx.css' %}?v=19"><link rel="stylesheet" href="{% static 'admin/css/nutrizone-product-images.css' %}?v=1">{% endblock %}
+{% block breadcrumbs %}<ol class="breadcrumb"><li class="breadcrumb-item"><a href="{% url 'admin:index' %}">{% translate "Home" %}</a></li><li class="breadcrumb-item"><a href="{{ back_url }}">Mahsulot rasmlari</a></li><li class="breadcrumb-item active">{{ product.name }}</li></ol>{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<div class="nzp nzd wx nzpi" id="nzpi-detail" data-api="{{ api }}" data-back="{{ request.GET.back|default:'' }}">
+  {% csrf_token %}
+  <div id="nzpi-body">{% include "admin/_product_image_body.html" %}</div>
+  <div class="nzpi-toast" data-toast hidden role="status" aria-live="polite"></div>
+</div>
+<script>
+(function () {
+  var root = document.getElementById("nzpi-detail"); if (!root) return;
+  var api = root.getAttribute("data-api"), back = root.getAttribute("data-back") || "";
+  var body = document.getElementById("nzpi-body");
+  function csrf() { var i = root.querySelector("input[name=csrfmiddlewaretoken]"); return i ? i.value : ""; }
+  function toast(text, bad) {
+    var el = root.querySelector("[data-toast]"); el.textContent = text; el.classList.toggle("is-error", !!bad); el.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(function () { el.hidden = true; }, bad ? 5000 : 2000);
+  }
+  function send(url, form, busyEl) {
+    form.append("back", back);
+    if (busyEl) busyEl.classList.add("nzpi-busy");
+    return fetch(url, { method: "POST", body: form, credentials: "same-origin", headers: { "X-CSRFToken": csrf(), "X-Requested-With": "XMLHttpRequest" } })
+      .then(function (r) { return r.json().catch(function () { return { success: false, error: { message: "Server xatosi (" + r.status + ")" } }; }); })
+      .then(function (data) {
+        if (data.success) { body.innerHTML = data.html; toast(data.message || "Saqlandi"); }
+        else toast((data.error && data.error.message) || "Saqlanmadi. Qayta urinib ko'ring.", true);
+      })
+      .catch(function () { toast("Tarmoq xatosi. Qayta urinib ko'ring.", true); })
+      .finally(function () { if (busyEl && busyEl.isConnected) busyEl.classList.remove("nzpi-busy"); });
+  }
+  function upload(sec, files) {
+    if (!files || !files.length) return;
+    var fd = new FormData();
+    Array.prototype.forEach.call(files, function (f) { fd.append("files", f); });
+    fd.append("scope", sec.getAttribute("data-scope"));
+    var prim = sec.querySelector("[data-primary-first]"); if (prim && prim.checked) fd.append("primary", "1");
+    toast("Yuklanmoqda… " + files.length + " ta rasm");
+    send(api + "upload", fd, sec);
+  }
+  // card buttons: main / left / right / delete (two clicks) / replace (file)
+  body.addEventListener("click", function (e) {
+    var img = e.target.closest("[data-zoom]");
+    if (img) { var z = document.createElement("div"); z.className = "nzpi-zoom"; z.innerHTML = '<img alt="" src="' + img.getAttribute("data-zoom") + '">'; z.addEventListener("click", function () { z.remove(); }); document.body.appendChild(z); return; }
+    var btn = e.target.closest("[data-act]"); if (!btn) return;
+    var act = btn.getAttribute("data-act"), card = btn.closest("[data-media]");
+    if (act === "delete" && !btn.classList.contains("confirm")) {
+      btn.classList.add("confirm"); btn.title = "Yana bir marta bosing -- o'chiriladi";
+      toast("O'chirish uchun yana bir marta bosing");
+      setTimeout(function () { if (btn.isConnected) btn.classList.remove("confirm"); }, 3500); return;
+    }
+    send(api + "media/" + card.getAttribute("data-media") + "/" + act, new FormData(), card);
+  });
+  body.addEventListener("change", function (e) {
+    var rep = e.target.closest("[data-replace]");
+    if (rep && rep.files.length) { var fd = new FormData(); fd.append("file", rep.files[0]); var card = rep.closest("[data-media]"); toast("Almashtirilmoqda…"); send(api + "media/" + card.getAttribute("data-media") + "/replace", fd, card); return; }
+    var inp = e.target.closest("[data-upload]");
+    if (inp) { upload(inp.closest("[data-scope]"), inp.files); inp.value = ""; }
+  });
+  ["dragenter", "dragover"].forEach(function (ev) { body.addEventListener(ev, function (e) { var d = e.target.closest(".nzpi-drop"); if (d && !d.classList.contains("is-full")) { e.preventDefault(); d.classList.add("is-over"); } }); });
+  ["dragleave", "drop"].forEach(function (ev) { body.addEventListener(ev, function (e) { var d = e.target.closest(".nzpi-drop"); if (d) d.classList.remove("is-over"); }); });
+  body.addEventListener("drop", function (e) {
+    var d = e.target.closest(".nzpi-drop"); if (!d || d.classList.contains("is-full")) return;
+    e.preventDefault(); upload(d.closest("[data-scope]"), e.dataTransfer.files);
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { var z = document.querySelector(".nzpi-zoom"); if (z) z.remove(); } });
+})();
+</script>
+{% endblock %}

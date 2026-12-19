@@ -1,0 +1,13 @@
+<figure class="nzpi-card{% if m.primary %} is-primary{% endif %}" data-media="{{ m.id }}" style="margin:0">
+  <div class="nzpi-img" data-zoom="{{ m.full }}" title="Kattalashtirish"><img src="{{ m.url }}" alt="" loading="lazy"></div>
+  {% if m.primary %}<span class="nzpi-badge"><i class="fas fa-star" aria-hidden="true"></i> Asosiy</span>{% endif %}
+  <span class="nzpi-num">{{ forloop.counter }}</span>
+  <figcaption class="nzpi-meta">{{ m.size|default:"&nbsp;" }}</figcaption>
+  {% if can_change %}<div class="nzpi-acts">
+    <button type="button" class="is-star" data-act="primary" title="Asosiy rasm qilish" aria-label="Asosiy rasm qilish"{% if m.primary %} disabled{% endif %}><i class="fas fa-star" aria-hidden="true"></i></button>
+    <button type="button" data-act="left" title="Chapga surish" aria-label="Chapga surish"{% if not m.can_left %} disabled{% endif %}><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
+    <button type="button" data-act="right" title="O'ngga surish" aria-label="O'ngga surish"{% if not m.can_right %} disabled{% endif %}><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+    <label title="Boshqa rasm bilan almashtirish" aria-label="Almashtirish"><i class="fas fa-arrows-rotate" aria-hidden="true"></i><input type="file" accept="image/jpeg,image/png,image/webp" data-replace></label>
+    <button type="button" class="is-del" data-act="delete" title="O'chirish" aria-label="O'chirish"><i class="fas fa-trash" aria-hidden="true"></i></button>
+  </div>{% endif %}
+</figure>

@@ -224,6 +224,7 @@ JAZZMIN_SETTINGS = {
         # hisobotlari, Operatorlar hisoboti), customer broadcasts under Telegram only. tests: test_sidebar_unique.
         "products": [
             {"name": _("Guruhlash"), "url": "admin:nz_product_grouping", "icon": "fas fa-layer-group", "permissions": ["products.change_product"]},
+            {"name": _("Mahsulot rasmlari"), "url": "admin:nz_product_images", "icon": "fas fa-images", "permissions": ["products.view_product"]},
         ],
         "pricing": [
             {

@@ -1,0 +1,58 @@
+{# Body of the variant photo page -- re-rendered by every photo action (product_images_view._body). #}
+<section class="nzp-card">
+  <div class="nzpi-hero">
+    <div class="nzpi-hero-img">{% if variant.image %}<img src="{{ variant.image }}" alt="{{ product.name }}" data-zoom="{{ variant.image }}">{% else %}<i class="fas fa-image fa-3x" aria-hidden="true" style="color:#e11d48"></i>{% endif %}
+      {% if variant.image_is_family %}<span class="nzpi-pill nzpi-flag" style="--c:#f59e0b"><i class="fas fa-users-rectangle" aria-hidden="true"></i> umumiy rasm</span>{% elif not variant.image %}<span class="nzpi-pill nzpi-flag" style="--c:#e11d48">rasm yo'q</span>{% endif %}</div>
+    <div>
+      <a class="nzp-btn nzp-btn-ghost nzp-btn-sm" href="{{ back_url }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> Ro'yxatga qaytish</a>
+      <h2 style="margin-top:10px">{{ product.name }}</h2>
+      {% if variant.label %}<div class="nzpi-label">{{ variant.label }}</div>{% endif %}
+      <div class="nzpi-facts">
+        <div class="nzpi-fact"><span>Sotuv narxi</span>{% if variant.price %}<b>{{ variant.price }} so'm</b>{% if variant.old_price %}<s>{{ variant.old_price }}</s>{% endif %}{% else %}<b class="wx-minus">narx yo'q</b>{% endif %}</div>
+        <div class="nzpi-fact"><span>Qoldiq</span>{% if variant.stock is None %}<b class="wx-muted">hisobda yo'q</b>{% elif variant.stock_state == 'out' %}<b class="wx-minus">0 -- tugagan</b>{% else %}<b>{{ variant.stock }} dona</b>{% endif %}</div>
+        <div class="nzpi-fact"><span>SKU</span><b>{{ variant.sku }}</b></div>
+        <div class="nzpi-fact"><span>Shtrix-kod</span><b>{{ variant.barcode|default:"—" }}</b></div>
+        <div class="nzpi-fact"><span>Holati</span><b>{% if product.published %}Saytda{% else %}Yashirin{% endif %}{% if not variant.active %} · variant nofaol{% endif %}{% if variant.is_default %} · asosiy variant{% endif %}</b></div>
+      </div>
+      <div class="nzpi-links">
+        <a class="nzp-btn nzp-btn-ghost nzp-btn-sm" href="{{ product.change_url }}"><i class="fas fa-pen" aria-hidden="true"></i> Mahsulotni tahrirlash</a>
+        {% if product.site_url and product.published %}<a class="nzp-btn nzp-btn-ghost nzp-btn-sm" href="{{ product.site_url }}" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i> Saytda ko'rish</a>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% if siblings|length > 1 %}
+  <div class="nzpi-sec">
+    <div class="nzpi-sec-h"><div><h3><i class="fas fa-layer-group" aria-hidden="true"></i> Shu mahsulotning variantlari <span class="nzpi-cap">{{ siblings|length }}</span></h3><p>Boshqa ta'm yoki hajmning rasmlarini ochish uchun bosing.</p></div></div>
+    <div class="nzpi-sibs">{% for s in siblings %}<a class="nzpi-sib{% if s.current %} on{% endif %}" href="{{ s.url }}"{% if s.current %} aria-current="page"{% endif %}><span class="nzpi-ph{% if not s.own_count and s.image %} is-family{% elif not s.image %} is-none{% endif %}">{% if s.image %}<img src="{{ s.image }}" alt="" loading="lazy">{% else %}<i class="fas fa-image" aria-hidden="true"></i>{% endif %}</span><b>{{ s.label }}</b><small>{% if s.own_count %}{{ s.own_count }} ta o'z rasmi{% else %}o'z rasmi yo'q{% endif %}{% if s.stock is not None %} · {{ s.stock }} dona{% endif %}</small></a>{% endfor %}</div>
+  </div>
+  {% endif %}
+</section>
+
+{% with own|length as n %}
+<section class="nzp-card nzpi-sec" data-scope="variant">
+  <div class="nzpi-sec-h">
+    <div><h3><i class="fas fa-image" aria-hidden="true" style="color:#10b981"></i> Shu variantning rasmlari <span class="nzpi-cap{% if n >= own_cap %} full{% endif %}">{{ n }} / {{ own_cap }}</span></h3>
+      <p>Faqat shu ta'm/hajm tanlanganda ko'rsatiladi. Asosiy rasm -- katalog kartochkasida va mahsulot sahifasida birinchi chiqadi.</p></div>
+    {% if can_change and n < own_cap %}<label class="nzpi-opt"><input type="checkbox" data-primary-first{% if not n %} checked{% endif %}> Birinchi yuklanganini asosiy qil</label>{% endif %}
+  </div>
+  <div class="nzpi-grid">
+    {% for m in own %}{% include "admin/_product_image_card.html" %}{% endfor %}
+    {% if can_change %}<label class="nzpi-drop{% if n >= own_cap %} is-full{% endif %}"><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i><b>{% if n >= own_cap %}Joy to'lgan{% else %}Rasm yuklash{% endif %}</b><small>{% if n >= own_cap %}Avval birini o'chiring yoki almashtiring{% else %}Bosing yoki rasmlarni shu yerga tashlang · JPG, PNG, WebP · bir nechtasini birga{% endif %}</small>{% if n < own_cap %}<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-upload>{% endif %}</label>{% endif %}
+    {% if not n %}<div class="nzpi-empty"><i class="fas fa-circle-info" aria-hidden="true"></i> Bu variantning o'z rasmi yo'q -- saytda {% if family %}mahsulotning umumiy asosiy rasmi{% else %}bo'sh joy{% endif %} ko'rsatiladi.</div>{% endif %}
+  </div>
+</section>
+{% endwith %}
+
+{% with family|length as n %}
+<section class="nzp-card nzpi-sec" data-scope="product">
+  <div class="nzpi-sec-h">
+    <div><h3><i class="fas fa-users-rectangle" aria-hidden="true" style="color:#f59e0b"></i> Mahsulotning umumiy rasmlari <span class="nzpi-cap{% if n >= family_cap %} full{% endif %}">{{ n }} / {{ family_cap }}</span></h3>
+      <p>Barcha variantlar uchun umumiy galereya (infografika kartochkalari ham shu yerda). O'z rasmi yo'q variantlar shu yerdagi asosiy rasm bilan chiqadi. O'zgarish <b>hamma variantga</b> ta'sir qiladi.{% if other_media %} Video va yorliqlar ({{ other_media }} ta) mahsulot sahifasida tahrirlanadi.{% endif %}</p></div>
+    {% if can_change and n < family_cap %}<label class="nzpi-opt"><input type="checkbox" data-primary-first{% if not n %} checked{% endif %}> Birinchi yuklanganini asosiy qil</label>{% endif %}
+  </div>
+  <div class="nzpi-grid">
+    {% for m in family %}{% include "admin/_product_image_card.html" %}{% endfor %}
+    {% if can_change %}<label class="nzpi-drop{% if n >= family_cap %} is-full{% endif %}"><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i><b>{% if n >= family_cap %}Joy to'lgan{% else %}Umumiy rasm yuklash{% endif %}</b><small>{% if n >= family_cap %}Avval birini o'chiring yoki almashtiring{% else %}Bosing yoki rasmlarni shu yerga tashlang{% endif %}</small>{% if n < family_cap %}<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-upload>{% endif %}</label>{% endif %}
+  </div>
+</section>
+{% endwith %}

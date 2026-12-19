@@ -1,0 +1,77 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+{# Mahsulot rasmlari: one row per product variant -- the photo the storefront shows for it, name + variant label, selling price, sellable stock, photo count. Tabs by photo state, filters, sort, search; the shared Dashboard pager. A row opens the variant's photo page (product_image_detail.html). #}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/css/nutrizone-platform.css' %}?v=6"><link rel="stylesheet" href="{% static 'admin/css/nutrizone-orderdesk.css' %}?v=5"><link rel="stylesheet" href="{% static 'admin/css/nutrizone-wmsx.css' %}?v=19"><link rel="stylesheet" href="{% static 'admin/css/nutrizone-product-images.css' %}?v=1">{% endblock %}
+{% block breadcrumbs %}<ol class="breadcrumb"><li class="breadcrumb-item"><a href="{% url 'admin:index' %}">{% translate "Home" %}</a></li><li class="breadcrumb-item"><a href="{% url 'admin:products_product_changelist' %}">Mahsulotlar</a></li><li class="breadcrumb-item active">Mahsulot rasmlari</li></ol>{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<div class="nzp nzd wx nzpi" id="nzpi-list">
+  <header class="nzp-hero">
+    <div class="nzp-hero-main">
+      <span class="nzp-hero-icon" style="--c:#8b5cf6"><i class="fas fa-images" aria-hidden="true"></i></span>
+      <div><h2>Mahsulot rasmlari</h2><p>Har bir variant (hajm × ta'm) saytda qaysi rasm bilan chiqayotgani, narxi va qoldig'i. Qatorni bosing -- shu variantning rasmlarini yuklash, almashtirish, tartiblash va asosiy rasmni tanlash sahifasi ochiladi.</p></div>
+    </div>
+    <div class="nzp-hero-actions">
+      <a class="nzp-btn nzp-btn-ghost" href="{% url 'admin:nz_price_list' %}"><i class="fas fa-tags" aria-hidden="true"></i> Narxlar ro'yxati</a>
+      <a class="nzp-btn nzp-btn-primary" href="{% url 'admin:products_product_changelist' %}"><i class="fas fa-box" aria-hidden="true"></i> Mahsulotlar</a>
+    </div>
+  </header>
+
+  <div class="nzp-stats">
+    <a class="nzp-stat" href="?{{ tab_qs }}&sort={{ sort }}" style="--c:#2563eb"><i class="fas fa-boxes-stacked" aria-hidden="true"></i><div><b>{{ counts.all }}</b><span>Variant (tanlangan filtrlarda)</span></div></a>
+    <a class="nzp-stat" href="?{{ tab_qs }}&photo=own&sort={{ sort }}" style="--c:#10b981"><i class="fas fa-image" aria-hidden="true"></i><div><b>{{ counts.own }}</b><span>O'z rasmi bor</span></div></a>
+    <a class="nzp-stat" href="?{{ tab_qs }}&photo=family&sort={{ sort }}" style="--c:#f59e0b"><i class="fas fa-users-rectangle" aria-hidden="true"></i><div><b>{{ counts.family }}</b><span>Faqat mahsulotning umumiy rasmi</span></div></a>
+    <a class="nzp-stat" href="?{{ tab_qs }}&photo=none&sort={{ sort }}" style="--c:{% if counts.none %}#e11d48{% else %}#64748b{% endif %}"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><div><b>{{ counts.none }}</b><span>Rasmsiz -- saytda bo'sh ko'rinadi</span></div></a>
+  </div>
+
+  <form method="get" class="nzp-toolbar wx-pl-filters" id="nzpi-filters">
+    <nav class="nzp-tabs" aria-label="Rasm holati">
+      <a class="nzp-tab{% if not selected.photo %} on{% endif %}" href="?{{ tab_qs }}&sort={{ sort }}" style="--t:#64748b"><i class="fas fa-layer-group" aria-hidden="true"></i> Hammasi <b>{{ counts.all }}</b></a>
+      <a class="nzp-tab{% if selected.photo == 'own' %} on{% endif %}" href="?{{ tab_qs }}&photo=own&sort={{ sort }}" style="--t:#10b981"><i class="fas fa-image" aria-hidden="true"></i> O'z rasmi <b>{{ counts.own }}</b></a>
+      <a class="nzp-tab{% if selected.photo == 'family' %} on{% endif %}" href="?{{ tab_qs }}&photo=family&sort={{ sort }}" style="--t:#f59e0b"><i class="fas fa-users-rectangle" aria-hidden="true"></i> Umumiy rasm <b>{{ counts.family }}</b></a>
+      <a class="nzp-tab{% if selected.photo == 'none' %} on{% endif %}" href="?{{ tab_qs }}&photo=none&sort={{ sort }}" style="--t:#e11d48"><i class="fas fa-circle-exclamation" aria-hidden="true"></i> Rasmsiz <b>{{ counts.none }}</b></a>
+    </nav>
+    <div class="wx-date-filter">
+      {% if selected.photo %}<input type="hidden" name="photo" value="{{ selected.photo }}">{% endif %}
+      <select name="category" class="nzp-select" onchange="this.form.submit()" aria-label="Kategoriya"><option value="">Barcha kategoriyalar</option>{% for c in categories %}<option value="{{ c.id }}"{% if selected.category == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+      <select name="brand" class="nzp-select" onchange="this.form.submit()" aria-label="Brend"><option value="">Barcha brendlar</option>{% for b in brands %}<option value="{{ b.id }}"{% if selected.brand == b.id %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select>
+      <select name="stock" class="nzp-select" onchange="this.form.submit()" aria-label="Qoldiq"><option value="">Har qanday qoldiq</option>{% for k, v in stock_filters.items %}<option value="{{ k }}"{% if selected.stock == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+      <select name="status" class="nzp-select" onchange="this.form.submit()" aria-label="Saytdagi holati"><option value="">Saytda / saytda emas</option>{% for k, v in status_filters.items %}<option value="{{ k }}"{% if selected.status == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+      <span class="nzpi-sort"><label for="nzpi-sort">Saralash</label><select id="nzpi-sort" name="sort" class="nzp-select" onchange="this.form.submit()">{% for k, v in sorts.items %}<option value="{{ k }}"{% if sort == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></span>
+      <label class="nzp-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" name="q" value="{{ query }}" placeholder="Nomi, brend, ta'm, SKU yoki shtrix-kod..." aria-label="Qidirish"></label>
+    </div>
+  </form>
+  {% if chips %}<div class="wx-type-chips">{% for c in chips %}<a href="{{ c.url }}" class="on" style="--t:#2563eb"><i></i>{{ c.label }} ×</a>{% endfor %}<a href="{% url 'admin:nz_product_images' %}" style="--t:#64748b"><i></i>Hammasini tozalash</a></div>{% endif %}
+
+  <section class="nzp-card nzp-inbox">
+    {% if items %}
+    <div class="nzd-table nzpi-table" role="table" aria-label="Variantlar">
+      <div class="nzd-tr nzd-th" role="row">
+        <span role="columnheader"><a href="?{{ tab_qs }}{% if selected.photo %}&photo={{ selected.photo }}{% endif %}&sort={% if sort == 'name' %}-name{% else %}name{% endif %}">Mahsulot / variant {% if sort == 'name' %}▲{% elif sort == '-name' %}▼{% endif %}</a></span>
+        <span class="r" role="columnheader"><a href="?{{ tab_qs }}{% if selected.photo %}&photo={{ selected.photo }}{% endif %}&sort={% if sort == 'price' %}-price{% else %}price{% endif %}">Sotuv narxi {% if sort == 'price' %}▲{% elif sort == '-price' %}▼{% endif %}</a></span>
+        <span class="r" role="columnheader"><a href="?{{ tab_qs }}{% if selected.photo %}&photo={{ selected.photo }}{% endif %}&sort={% if sort == '-stock' %}stock{% else %}-stock{% endif %}">Qoldiq {% if sort == '-stock' %}▼{% elif sort == 'stock' %}▲{% endif %}</a></span>
+        <span role="columnheader">Saytda</span>
+        <span class="nzpi-col-photos" role="columnheader"><a href="?{{ tab_qs }}{% if selected.photo %}&photo={{ selected.photo }}{% endif %}&sort=photos">Rasmlar</a></span>
+        <span class="nzpi-go-col" aria-hidden="true"></span>
+      </div>
+      {% for it in items %}
+      <a class="nzd-tr nzpi-row" role="row" href="{{ it.url }}" style="--i:{{ forloop.counter0 }}" title="Rasmlarini boshqarish">
+        <span class="nzpi-prod" role="cell">
+          <span class="nzpi-ph{% if it.photo_state == 'family' %} is-family{% elif it.photo_state == 'none' %} is-none{% endif %}"{% if it.photo_state == 'family' %} title="Variantning o'z rasmi yo'q -- mahsulotning umumiy rasmi ko'rsatiladi"{% endif %}>{% if it.image %}<img src="{{ it.image }}" alt="" loading="lazy">{% else %}<i class="fas fa-image" aria-hidden="true"></i>{% endif %}</span>
+          <span class="nzpi-txt"><b>{{ it.name }}</b>{% if it.label %}<span class="nzpi-label">{{ it.label }}</span>{% endif %}<small>{% if it.brand %}{{ it.brand }} · {% endif %}{{ it.sku }}{% if it.barcode %} · {{ it.barcode }}{% endif %}{% if not it.active %} · <span class="wx-minus">nofaol</span>{% endif %}</small></span>
+        </span>
+        <span class="r nzpi-price" role="cell">{% if it.price %}<b>{{ it.price }}</b>{% if it.old_price %}<s>{{ it.old_price }}</s>{% endif %}{% else %}<span class="wx-minus">narx yo'q</span>{% endif %}</span>
+        <span class="r nzpi-stock" role="cell">{% if it.stock is None %}<span class="wx-muted" title="Omborda hisobga olinmagan">—</span>{% elif it.stock_state == 'out' %}<span class="wx-state out">0</span>{% elif it.stock_state == 'low' %}<span class="wx-state low">{{ it.stock }}</span>{% else %}<b class="wx-num">{{ it.stock }}</b>{% endif %}</span>
+        <span role="cell">{% if it.published %}<span class="nzpi-pill" style="--c:#10b981"><i class="fas fa-eye" aria-hidden="true"></i> Saytda</span>{% else %}<span class="nzpi-pill" style="--c:#64748b"><i class="fas fa-eye-slash" aria-hidden="true"></i> Yashirin</span>{% endif %}</span>
+        <span class="nzpi-photos nzpi-col-photos" role="cell">{% if it.own_count %}<span class="nzpi-pill" style="--c:#10b981" title="Variantning o'z rasmlari">{{ it.own_count }} o'zi</span>{% endif %}{% if it.family_count %}<span class="nzpi-pill" style="--c:#f59e0b" title="Mahsulotning umumiy rasmlari">{{ it.family_count }} umumiy</span>{% endif %}{% if not it.own_count and not it.family_count %}<span class="nzpi-pill" style="--c:#e11d48">rasm yo'q</span>{% endif %}</span>
+        <span class="nzpi-go-col" role="cell"><span class="nzpi-go"><i class="fas fa-chevron-right" aria-hidden="true"></i></span></span>
+      </a>
+      {% endfor %}
+    </div>
+    <div class="nzpi-foot">{% include "admin/_list_pager.html" with pg=pg rows_sel=".nzpi-table" noun="ta variant" %}</div>
+    {% else %}
+    <div class="nzp-empty"><span class="nzp-empty-icon" style="--c:#8b5cf6"><i class="fas fa-images" aria-hidden="true"></i></span><h3>Variant topilmadi</h3><p>Boshqa so'z bilan qidiring yoki filtrlarni tozalang.</p></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

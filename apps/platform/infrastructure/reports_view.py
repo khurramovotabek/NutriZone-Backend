@@ -525,10 +525,14 @@ def _get_urls_with_reports():
     from django.urls import path
 
     from apps.platform.infrastructure import chat_view, inventory_view, pos_view, transfer_view
-    from apps.products.infrastructure import price_list_view
+    from apps.products.infrastructure import price_list_view, product_images_view
 
     return [
         path("products/grouping/", _grouping_view, name="nz_product_grouping"),
+        path("products/product-images/", product_images_view.product_images_view, name="nz_product_images"),
+        path("products/product-images/<str:variant_id>/", product_images_view.product_image_detail_view, name="nz_product_image_detail"),
+        path("products/product-images/<str:variant_id>/upload", product_images_view.product_image_upload_api, name="nz_product_image_upload"),
+        path("products/product-images/<str:variant_id>/media/<str:media_id>/<str:action>", product_images_view.product_image_action_api, name="nz_product_image_action"),
         path("products/price-list/", price_list_view.price_list_view, name="nz_price_list"),
         path("products/price-list/api/save/<str:variant_id>", price_list_view.price_list_api_save, name="nz_price_list_save"),
         path("products/price-list/api/history/<str:variant_id>", price_list_view.price_list_api_history, name="nz_price_list_history"),
