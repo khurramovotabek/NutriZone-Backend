@@ -15,6 +15,10 @@ services:
   db:
     image: postgis/postgis:16-3.4
     restart: always
+    # Under ASGI every in-flight Django request holds its own connection; during a deploy old + new web containers
+    # (4 x 3 workers) overlap with the cache warm-up, and the default 100 ran out ("too many clients already" -> 500s
+    # on product pages and delivery prices, 2026-12-19). 250 leaves headroom; RAM (12 GB) is not the limit.
+    command: ["postgres", "-c", "max_connections=250"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
