@@ -125,6 +125,8 @@ class StoreProductSerializer(serializers.Serializer):
     currency = serializers.CharField(allow_null=True)
     compare_at_price = serializers.CharField(allow_null=True)
     discount_percent = serializers.IntegerField(allow_null=True)
+    brand = serializers.DictField(child=serializers.CharField(), allow_null=True, required=False)
+    category = serializers.DictField(child=serializers.CharField(), allow_null=True, required=False)
 
 
 class StoreDetailSerializer(StoreListSerializer):

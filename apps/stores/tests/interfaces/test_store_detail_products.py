@@ -30,3 +30,20 @@ def test_store_products_show_price_discount_and_product_link():
     assert item["product_slug"] == "kreatin-250"
     assert item["weight_value"] == 250 and item["weight_unit"] == "g"
     assert item["quantity"] == 7
+
+
+def test_store_products_carry_brand_and_category_in_the_request_language():
+    store = Store.objects.create(id=uuid.uuid4(), name="Filial", slug=f"filial-{uuid.uuid4().hex[:6]}")
+    brand = p_models.Brand.objects.create(id=uuid.uuid4())
+    p_models.BrandTranslation.objects.create(id=uuid.uuid4(), brand=brand, locale_code="uz", name="Olimp", slug=f"olimp-{uuid.uuid4().hex[:4]}")
+    category = p_models.Category.objects.create(id=uuid.uuid4())
+    p_models.CategoryTranslation.objects.create(id=uuid.uuid4(), category=category, locale_code="uz", name="Proteinlar", slug=f"proteinlar-{uuid.uuid4().hex[:4]}")
+    p_models.CategoryTranslation.objects.create(id=uuid.uuid4(), category=category, locale_code="ru", name="Протеины", slug=f"proteiny-{uuid.uuid4().hex[:4]}")
+    product = p_models.Product.objects.create(id=uuid.uuid4(), status="published", brand=brand, category=category)
+    variant = p_models.ProductVariant.objects.create(id=uuid.uuid4(), product=product, sku=f"SKU-{uuid.uuid4().hex[:6]}")
+    StoreProductStock.objects.create(store=store, product_variant=variant, quantity=2)
+
+    item = APIClient().get(f"/api/v1/stores/{store.slug}", HTTP_X_LOCALE="ru").json()["data"]["products"][0]
+
+    assert item["category"]["name"] == "Протеины"
+    assert item["brand"]["name"] == "Olimp"  # no ru row -> the Uzbek one

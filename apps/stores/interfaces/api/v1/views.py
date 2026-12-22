@@ -171,10 +171,23 @@ def _build_store_detail_payload(store: Store, request) -> dict:
     stock_entries = list(
         StoreProductStock.objects.filter(store=store, quantity__gt=0)
         .select_related("product_variant", "product_variant__product")
-        .prefetch_related("product_variant__product__media", "product_variant__product__translations")
+        .prefetch_related(
+            "product_variant__product__media", "product_variant__product__translations",
+            "product_variant__product__brand__translations", "product_variant__product__category__translations",
+        )
     )
     prices = bulk_variant_prices([e.product_variant_id for e in stock_entries])
     locale = request.headers.get("X-Locale", "uz")
+
+    def _named(obj):
+        """{name, slug} of a brand/category in the page's language (any translation as a fallback) -- the storefront
+        builds the branch's own "brands and categories here" copy and links from it."""
+        if obj is None or getattr(obj, "deleted_at", None):
+            return None
+        rows = sorted(obj.translations.all(), key=lambda tr: tr.locale_code)
+        row = next((tr for tr in rows if tr.locale_code == locale), None) or next((tr for tr in rows if tr.locale_code == "uz"), rows[0] if rows else None)
+        return {"name": row.name, "slug": row.slug} if row and row.name and row.slug else None
+
     products = []
     for entry in stock_entries:
         variant = entry.product_variant
@@ -196,6 +209,7 @@ def _build_store_detail_payload(store: Store, request) -> dict:
             "weight_value": variant.weight_value, "weight_unit": variant.weight_unit,
             "price": price["amount"] if price else None, "currency": price["currency"] if price else None,
             **_discount_fields(price),
+            "brand": _named(product.brand), "category": _named(product.category),
         })
 
     return {
