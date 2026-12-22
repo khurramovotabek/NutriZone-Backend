@@ -5,12 +5,21 @@ LifeSport branches (do'konlar) with phones and map pins taken from the official 
     python manage.py seed_lifesport_branches --dry-run
 
 A branch is matched by name (any of its spellings, case-insensitive), so a row renamed or edited in the dashboard
-is never duplicated, and fields someone already filled in are left alone.
+is never duplicated, and fields someone already filled in are left alone. The branches were renamed
+LifeSport -> NutriZone on 2026-12-21, so the brand word is ignored when matching ("NutriZone Andijon" is
+"LifeSport Andijon") and empty fields are filled with NutriZone copy.
 """
 from __future__ import annotations
 
 from django.core.management.base import BaseCommand
+import re
+
 from django.db import transaction
+
+
+def _key(name: str) -> str:
+    """The branch part of a name: "NutriZone Andijon" / "LifeSport Andijon" -> "andijon"."""
+    return re.sub(r"^(lifesport|nutrizone)\s+", "", name.strip().lower())
 
 # name, other spellings, city, district, phone, (lat, lon) or None, channel post id
 BRANCHES = [
@@ -42,15 +51,15 @@ class Command(BaseCommand):
 
         created = updated = 0
         with transaction.atomic():
-            for name, aliases, city, district, phone, pin, post in BRANCHES:
-                names = [name, *aliases]
-                store = next((s for s in Store.objects.filter(kind="store") if s.name.strip().lower() in {n.lower() for n in names}), None)
+            for name, aliases, city, district, phone, pin, _post in BRANCHES:
+                keys = {_key(n) for n in (name, *aliases)}
+                store = next((s for s in Store.objects.filter(kind="store") if _key(s.name) in keys), None)
                 if store is None:
-                    store = Store(name=name, kind="store")
+                    store = Store(name=re.sub(r"^LifeSport", "NutriZone", name), kind="store")
                     created += 1
                 changes = []
-                for field, value in (("city", city), ("district", district), ("tagline", f"LifeSport · {district or city}"),
-                                     ("telegram_username", "lifesportpit"), ("description", f"LifeSport sport ozuqalari do'koni — {district or city}. https://t.me/lifesportpit/{post}")):
+                for field, value in (("city", city), ("district", district), ("tagline", f"NutriZone · {district or city}"),
+                                     ("telegram_username", "nutrizonepit"), ("description", f"NutriZone sport ozuqalari do'koni — {district or city}.")):
                     if value and not getattr(store, field):
                         setattr(store, field, value)
                         changes.append(field)
@@ -62,9 +71,6 @@ class Command(BaseCommand):
                 if pin and (store.latitude is None or store.longitude is None):
                     store.latitude, store.longitude = pin
                     changes.append("location")
-                if store.name in aliases:
-                    store.name = name
-                    changes.append("name")
                 if store._state.adding or changes:
                     if store._state.adding is False:
                         updated += 1
